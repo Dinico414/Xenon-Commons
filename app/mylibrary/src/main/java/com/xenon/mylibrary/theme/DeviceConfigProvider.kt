@@ -16,11 +16,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 
+
 @SuppressLint("LocalContextResourcesRead")
 @Suppress("unused")
 @Composable
 fun DeviceConfigProvider(
-    appSize: IntSize, // You already have this
+    appSize: IntSize,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -45,7 +46,12 @@ fun DeviceConfigProvider(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     val displayMetrics = context.resources.displayMetrics
-    val screenWidthPx = if (isLandscape) displayMetrics.widthPixels else displayMetrics.heightPixels
+
+    val screenWidthPx = if (isLandscape) {
+        displayMetrics.widthPixels
+    } else {
+        displayMetrics.heightPixels
+    }
 
     val expectedSpannedWidth = when (duoGeneration) {
         "1" -> 2784
@@ -75,7 +81,8 @@ fun DeviceConfigProvider(
             isSpannedMode = isSpannedMode,
             hingeGapDp = hingeGapDp,
             fabOnLeft = fabOnLeft,
-            toggleFabSide = { fabOnLeft = !fabOnLeft }
+            toggleFabSide = { fabOnLeft = !fabOnLeft },
+            isSpannedLandscape = isSpannedMode
         )
     }
 

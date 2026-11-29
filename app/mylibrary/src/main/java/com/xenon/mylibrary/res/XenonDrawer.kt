@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,8 +37,6 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.colorScheme
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -51,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
@@ -60,13 +60,17 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.xenon.mylibrary.LocalPinnedDrawerFraction
 import com.xenon.mylibrary.theme.QuicksandTitleVariable
 import com.xenon.mylibrary.values.ExtraBigCornerRadius
 import com.xenon.mylibrary.values.ExtraLargePadding
 import com.xenon.mylibrary.values.LargeIconSize
 import com.xenon.mylibrary.values.LargerPadding
+import com.xenon.mylibrary.values.MediumElevation
 import com.xenon.mylibrary.values.MediumLargeCornerRadius
 import com.xenon.mylibrary.values.MediumLargeIconSize
+import com.xenon.mylibrary.values.NoCornerRadius
+import com.xenon.mylibrary.values.NoElevation
 import com.xenon.mylibrary.values.NoPadding
 import com.xenon.mylibrary.values.SmallerSmallStroke
 import com.xenon.mylibrary.values.SmallestStroke
@@ -101,7 +105,6 @@ fun XenonDrawer(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    // Dismiss keyboard and clear focus when drawer is closed or starts closing
     LaunchedEffect(drawerState?.targetValue, drawerState?.isOpen) {
         if (drawerState != null && (!drawerState.isOpen || drawerState.targetValue == DrawerValue.Closed)) {
             focusManager.clearFocus()
@@ -116,12 +119,44 @@ fun XenonDrawer(
         }
     }
 
-    val startPadding =
-        if (floating) if (safeDrawingInsets.calculateStartPadding(layoutDirection) > NoPadding) NoPadding else LargerPadding else NoPadding
-    val topPadding =
-        if (floating) if (safeDrawingInsets.calculateTopPadding() > NoPadding) NoPadding else LargerPadding else NoPadding
-    val bottomPadding =
-        if (floating) if (safeDrawingInsets.calculateBottomPadding() > NoPadding) NoPadding else LargerPadding else NoPadding
+    val cardFraction = if (floating) 1f - LocalPinnedDrawerFraction.current else 0f
+
+    val floatingStartPadding =
+        if (safeDrawingInsets.calculateStartPadding(layoutDirection) > NoPadding) NoPadding else LargerPadding
+    val floatingTopPadding =
+        if (safeDrawingInsets.calculateTopPadding() > NoPadding) NoPadding else LargerPadding
+    val floatingBottomPadding =
+        if (safeDrawingInsets.calculateBottomPadding() > NoPadding) NoPadding else LargerPadding
+
+    val startPadding = androidx.compose.ui.unit.lerp(NoPadding, floatingStartPadding, cardFraction)
+    val topPadding = androidx.compose.ui.unit.lerp(NoPadding, floatingTopPadding, cardFraction)
+    val bottomPadding = androidx.compose.ui.unit.lerp(NoPadding, floatingBottomPadding, cardFraction)
+
+    val animatedContainerColor = androidx.compose.ui.graphics.lerp(
+        colorScheme.surfaceDim,
+        backgroundColor,
+        cardFraction
+    )
+    val animatedCornerRadius = androidx.compose.ui.unit.lerp(
+        NoCornerRadius,
+        MediumLargeCornerRadius,
+        cardFraction
+    )
+    val animatedEndCornerRadius = androidx.compose.ui.unit.lerp(
+        NoCornerRadius,
+        ExtraBigCornerRadius,
+        cardFraction
+    )
+    val animatedElevation = androidx.compose.ui.unit.lerp(
+        NoElevation,
+        MediumElevation,
+        cardFraction
+    )
+    val animatedTailSpacer = androidx.compose.ui.unit.lerp(
+        LargerPadding,
+        ExtraLargePadding,
+        cardFraction
+    )
 
     val targetWidth = if (collapsable && isCollapsed) 80.dp else 360.dp
     val animatedWidth by animateDpAsState(
@@ -130,11 +165,21 @@ fun XenonDrawer(
         label = "drawerWidth"
     )
 
+    val safeAreaBleedColor = androidx.compose.ui.graphics.lerp(
+        colorScheme.surfaceDim,
+        Color.Transparent,
+        cardFraction
+    )
+
     val innerContent = @Composable {
         Box(
             modifier = Modifier
-                .focusTarget() // Absorbs initial focus so child text fields are not auto-focused
-                .background(if (floating) Color.Transparent else colorScheme.surfaceDim)
+                .focusTarget()
+                .fillMaxSize()
+                .background(safeAreaBleedColor)
+        ) {
+        Box(
+            modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(
                     WindowInsets.safeDrawing.only(
@@ -146,15 +191,26 @@ fun XenonDrawer(
                     )
                 )
                 .padding(start = startPadding, top = topPadding, bottom = bottomPadding)
+
+                .shadow(
+                    elevation = animatedElevation,
+                    shape = RoundedCornerShape(
+                        topStart = animatedCornerRadius,
+                        bottomStart = animatedCornerRadius,
+                        topEnd = animatedEndCornerRadius,
+                        bottomEnd = animatedEndCornerRadius
+                    ),
+                    clip = false,
+                )
                 .clip(
                     RoundedCornerShape(
-                        topStart = MediumLargeCornerRadius,
-                        bottomStart = MediumLargeCornerRadius,
-                        topEnd = ExtraBigCornerRadius,
-                        bottomEnd = ExtraBigCornerRadius
+                        topStart = animatedCornerRadius,
+                        bottomStart = animatedCornerRadius,
+                        topEnd = animatedEndCornerRadius,
+                        bottomEnd = animatedEndCornerRadius
                     )
                 )
-                .background(if (floating) backgroundColor else colorScheme.surfaceDim)
+                .background(animatedContainerColor)
         ) {
             Column(Modifier.fillMaxSize()) {
                 Column(
@@ -186,7 +242,11 @@ fun XenonDrawer(
                             )
                         }
                         if (isSignedIn || profilePictureUrl != null) {
-                            Box(contentAlignment = Alignment.Center) {
+                            val googleAccountAlpha = if (isLargeScreenLayout) 0f else (1f - LocalPinnedDrawerFraction.current).coerceIn(0f, 1f)
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.alpha(googleAccountAlpha)
+                            ) {
                                 GoogleProfilBorder(
                                     isSignedIn = isSignedIn,
                                     modifier = Modifier.size(LargeIconSize),
@@ -249,28 +309,20 @@ fun XenonDrawer(
                         bottom()
                     }
                 }
-                Spacer(Modifier.height(if (floating) ExtraLargePadding else LargerPadding))
+                Spacer(Modifier.height(animatedTailSpacer))
             }
+        }
         }
     }
 
     CompositionLocalProvider(LocalXenonDrawerCollapsed provides (collapsable && isCollapsed)) {
-        if (floating) {
-            ModalDrawerSheet(
-                drawerContainerColor = Color.Transparent,
-                modifier = (if (isExpandedWidth) Modifier.fillMaxWidth() else if (collapsable) Modifier.width(animatedWidth) else Modifier)
-                    .focusTarget()
-            ) {
-                innerContent()
-            }
-        } else {
-            Surface(
-                color = Color.Transparent,
-                modifier = (if (isExpandedWidth) Modifier.fillMaxSize() else (if (collapsable) Modifier.width(animatedWidth) else Modifier.width(360.dp)).fillMaxSize())
-                    .focusTarget()
-            ) {
-                innerContent()
-            }
+        Box(
+            modifier = Modifier
+                .then(if (collapsable) Modifier.width(animatedWidth) else Modifier)
+                .fillMaxHeight()
+                .focusTarget()
+        ) {
+            innerContent()
         }
     }
 }

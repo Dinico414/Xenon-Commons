@@ -17,7 +17,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -33,6 +35,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,10 +45,12 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -57,13 +62,15 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
-import androidx.compose.material3.VerticalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalFloatingToolbar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,6 +102,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
+import com.xenon.mylibrary.LocalBottomBarClearance
 import com.xenon.mylibrary.R
 import com.xenon.mylibrary.values.DefaultFABSize
 import com.xenon.mylibrary.values.ExtraBiggestSpacer
@@ -227,6 +235,8 @@ fun SpannedModeFAB(
     }
 }
 
+enum class ToolbarSlot { Both, RailOnly, SearchBarOnly}
+
 @SuppressLint("ConfigurationScreenWidthHeight")
 @Composable
 fun FloatingToolbarContent(
@@ -251,19 +261,73 @@ fun FloatingToolbarContent(
     defaultColor: Color = colorScheme.surfaceDim,
     isSelectedColor: Color = colorScheme.secondaryContainer,
     isAddModeColor: Color = colorScheme.secondaryContainer,
+    contentStartInset: Dp = NoPadding,
+    useVerticalToolbar: Boolean = false,
+    slot: ToolbarSlot = ToolbarSlot.Both,
+    railOnly: Boolean = false,
     // Spanned mode parameters
     isSpannedMode: Boolean = false,
     fabOnLeftInSpannedMode: Boolean = true,
     spannedModeHingeGap: Dp = NoSpacer,
     spannedModeFab: @Composable ((onClick: () -> Unit) -> Unit)? = null,
 ) {
-    if (isSpannedMode) {
+    if (railOnly) return
+
+    val railAllowedOnDevice = !com.xenon.mylibrary.theme.LocalDeviceConfig.current.isSurfaceDuo
+
+    val useRail = useVerticalToolbar && railAllowedOnDevice
+    val drawRail = useRail && slot != ToolbarSlot.SearchBarOnly
+    val drawBottomSearch =
+        !useRail || slot != ToolbarSlot.RailOnly
+    var sawSheet by rememberSaveable { mutableStateOf(false) }
+    if (contentOverride != null) sawSheet = true
+
+    var cachedContentOverride by remember {
+        mutableStateOf<(@Composable RowScope.() -> Unit)?>(null)
+    }
+    if (contentOverride != null) cachedContentOverride = contentOverride
+
+    var cachedFabOverride by remember {
+        mutableStateOf<(@Composable () -> Unit)?>(null)
+    }
+    if (fabOverride != null) cachedFabOverride = fabOverride
+
+    LaunchedEffect(contentOverride) {
+        if (contentOverride == null && sawSheet) {
+            delay(600L.milliseconds)
+            sawSheet = false
+            cachedContentOverride = null
+            cachedFabOverride = null
+        }
+    }
+    val useRailForBottomSlot = useRail && !sawSheet
+
+    val effectiveContentOverride =
+        if (useRail && sawSheet) cachedContentOverride else contentOverride
+
+    val effectiveFabOverride =
+        if (useRail && sawSheet) cachedFabOverride else fabOverride
+
+    val horizontalOwnsContent = !useRail && contentOverride != null
+    val isSheetActive = horizontalOwnsContent
+
+    val contentSpansBothPanels =
+        com.xenon.mylibrary.LocalContentSpansBothPanels.current
+    val useSpannedSplit = isSpannedMode && contentSpansBothPanels
+
+    if (useSpannedSplit) {
+
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = contentStartInset),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier.weight(1f).wrapContentWidth(Alignment.CenterHorizontally),
+                contentAlignment = Alignment.Center,
+            ) {
                 if (fabOnLeftInSpannedMode) {
                     SingleToolbarInstance(
                         hazeState = hazeState,
@@ -286,7 +350,8 @@ fun FloatingToolbarContent(
                         contentOverride = contentOverride,
                         defaultColor = defaultColor,
                         isSelectedColor = isSelectedColor,
-                        isAddModeColor = isAddModeColor
+                        isAddModeColor = isAddModeColor,
+                        contentStartInset = NoPadding
                     )
                 } else {
                     spannedModeFab?.invoke { }
@@ -299,7 +364,10 @@ fun FloatingToolbarContent(
 
             Spacer(modifier = Modifier.width(spannedModeHingeGap))
 
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier.weight(1f).wrapContentWidth(Alignment.CenterHorizontally),
+                contentAlignment = Alignment.Center,
+            ) {
                 if (!fabOnLeftInSpannedMode) {
                     SingleToolbarInstance(
                         hazeState = hazeState,
@@ -322,7 +390,8 @@ fun FloatingToolbarContent(
                         contentOverride = contentOverride,
                         defaultColor = defaultColor,
                         isSelectedColor = isSelectedColor,
-                        isAddModeColor = isAddModeColor
+                        isAddModeColor = isAddModeColor,
+                        contentStartInset = NoPadding
                     )
                 } else {
                     spannedModeFab?.invoke { }
@@ -333,6 +402,70 @@ fun FloatingToolbarContent(
                 }
             }
         }
+    } else if (drawRail) {
+        val railAddModeContent: (@Composable ColumnScope.() -> Unit)? =
+            addModeContentOverride?.let { content ->
+                { Row { content() } }
+            }
+
+        VerticalSingleToolbarInstance(
+            hazeState = hazeState,
+            onSearchQueryChanged = onSearchQueryChanged,
+            currentSearchQuery = currentSearchQuery,
+            lazyListState = lazyListState,
+            allowToolbarScrollBehavior = allowToolbarScrollBehavior,
+            selectedNoteIds = selectedNoteIds,
+            onClearSelection = onClearSelection,
+            isAddModeActive = isAddModeActive,
+            onAddModeToggle = onAddModeToggle,
+            isSearchActive = isSearchActive,
+            onIsSearchActiveChange = onIsSearchActiveChange,
+            isSearchEnabled = isSearchEnabled,
+            isFabEnabled = isFabEnabled,
+            fabOverride = null,
+            selectionContentOverride = null,
+            addModeContentOverride = railAddModeContent,
+            defaultContent = defaultContent,
+            contentOverride = null,
+            isSheetActive = isSheetActive,
+            defaultColor = defaultColor,
+            isSelectedColor = isSelectedColor,
+            isAddModeColor = isAddModeColor,
+            docked = true,
+            dockedWidth = 80.dp,
+            showSearchBarInBottomBar = drawBottomSearch,
+            railOwnsFab = true,
+        )
+    } else if (useRailForBottomSlot) {
+        VerticalSingleToolbarInstance(
+            hazeState = hazeState,
+            onSearchQueryChanged = onSearchQueryChanged,
+            currentSearchQuery = currentSearchQuery,
+            lazyListState = lazyListState,
+            allowToolbarScrollBehavior = allowToolbarScrollBehavior,
+            selectedNoteIds = selectedNoteIds,
+            onClearSelection = onClearSelection,
+            isAddModeActive = isAddModeActive,
+            onAddModeToggle = onAddModeToggle,
+            isSearchActive = isSearchActive,
+            onIsSearchActiveChange = onIsSearchActiveChange,
+            isSearchEnabled = isSearchEnabled,
+            isFabEnabled = isFabEnabled,
+            fabOverride = fabOverride,
+            selectionContentOverride = null,
+            addModeContentOverride = null,
+            defaultContent = defaultContent,
+            contentOverride = null,
+            defaultColor = defaultColor,
+            isSelectedColor = isSelectedColor,
+            isAddModeColor = isAddModeColor,
+            docked = true,
+            dockedWidth = 80.dp,
+            showSearchBarInBottomBar = true,
+            railOwnsFab = true,
+            showRail = false,
+            isSheetActive = isSheetActive,
+        )
     } else {
         SingleToolbarInstance(
             hazeState = hazeState,
@@ -348,14 +481,17 @@ fun FloatingToolbarContent(
             onIsSearchActiveChange = onIsSearchActiveChange,
             isSearchEnabled = isSearchEnabled,
             isFabEnabled = isFabEnabled,
-            fabOverride = fabOverride,
+            fabOverride = effectiveFabOverride,
             selectionContentOverride = selectionContentOverride,
             addModeContentOverride = addModeContentOverride,
             defaultContent = defaultContent,
-            contentOverride = contentOverride,
+            contentOverride = effectiveContentOverride,
             defaultColor = defaultColor,
             isSelectedColor = isSelectedColor,
-            isAddModeColor = isAddModeColor
+            isAddModeColor = isAddModeColor,
+            contentStartInset = contentStartInset,
+            anchoredToRailHost = useRail,
+            sheetOpen = contentOverride != null,
         )
     }
 }
@@ -387,7 +523,10 @@ private fun SingleToolbarInstance(
     contentOverride: @Composable (RowScope.() -> Unit)?,
     defaultColor: Color,
     isSelectedColor: Color,
-    isAddModeColor: Color
+    isAddModeColor: Color,
+    contentStartInset: Dp,
+    anchoredToRailHost: Boolean = false,
+    sheetOpen: Boolean = false,
 ) {
     val isSelectionActive = selectedNoteIds.isNotEmpty()
     val isTextEditorActive = contentOverride != null
@@ -418,8 +557,14 @@ private fun SingleToolbarInstance(
         startPadding + internalStartPadding + iconSize + internalEndPadding + spaceBetweenToolbarAndFab + fabSize + endPadding
 
     val maxTextFieldWidth = (screenWidthDp - totalSubtractionInDp).coerceIn(0.dp, 280.dp)
+    val hostedAsSheetBar = anchoredToRailHost
+    var toolbarVisibleState by rememberSaveable { mutableStateOf(!hostedAsSheetBar) }
 
-    var toolbarVisibleState by rememberSaveable { mutableStateOf(true) }
+    if (hostedAsSheetBar) {
+        LaunchedEffect(sheetOpen) {
+            toolbarVisibleState = sheetOpen
+        }
+    }
 
     LaunchedEffect(isSelectionActive) {
         if (isSelectionActive && isSearchActive) {
@@ -428,14 +573,15 @@ private fun SingleToolbarInstance(
             keyboardController?.hide()
         }
     }
-
     LaunchedEffect(
         lazyListState,
         isSearchActive,
         allowToolbarScrollBehavior,
         isSelectionActive,
-        isAddModeActive
+        isAddModeActive,
+        hostedAsSheetBar
     ) {
+        if (hostedAsSheetBar) return@LaunchedEffect
         if (isSearchActive || !allowToolbarScrollBehavior || isSelectionActive || isAddModeActive) {
             toolbarVisibleState = true
         } else {
@@ -467,7 +613,8 @@ private fun SingleToolbarInstance(
         }
     }
 
-    LaunchedEffect(lazyListState, allowToolbarScrollBehavior, isSearchActive) {
+    LaunchedEffect(lazyListState, allowToolbarScrollBehavior, isSearchActive, hostedAsSheetBar) {
+        if (hostedAsSheetBar) return@LaunchedEffect
         if (!isSearchActive && allowToolbarScrollBehavior) {
             snapshotFlow { lazyListState.isScrollInProgress }.debounce(2000L.milliseconds)
                 .collect { isScrolling ->
@@ -526,6 +673,13 @@ private fun SingleToolbarInstance(
         label = "toolbarOffsetAnimation"
     )
 
+    val bottomBarClearance = LocalBottomBarClearance.current
+    SideEffect {
+        bottomBarClearance.set(
+            (toolbarHeight + MediumLargePadding - animatedToolbarOffset).coerceAtLeast(NoPadding)
+        )
+    }
+
     val textFieldFraction by animateFloatAsState(
         targetValue = if (canShowTextField) 1F else 0F,
         animationSpec = tween(durationMillis = textFieldAnimationDuration),
@@ -536,7 +690,8 @@ private fun SingleToolbarInstance(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = animatedBottomPadding.coerceAtLeast(NoPadding))
-            .offset(y = animatedToolbarOffset),
+            .offset(y = animatedToolbarOffset)
+            .padding(start = contentStartInset),
         contentAlignment = Alignment.Center
     ) {
         val animatedToolbarColor by animateColorAsState(
@@ -775,6 +930,8 @@ fun VerticalFloatingToolbarContent(
         isAddModeColor = isAddModeColor,
         docked = docked,
         dockedWidth = dockedWidth,
+        showSearchBarInBottomBar = true,
+        railOwnsFab = false,
     )
 }
 
@@ -808,6 +965,10 @@ private fun VerticalSingleToolbarInstance(
     isAddModeColor: Color,
     docked: Boolean,
     dockedWidth: Dp,
+    showSearchBarInBottomBar: Boolean = true,
+    railOwnsFab: Boolean = false,
+    showRail: Boolean = true,
+    isSheetActive: Boolean = false,
 ) {
     val isSelectionActive = selectedNoteIds.isNotEmpty()
     val isTextEditorActive = contentOverride != null
@@ -820,7 +981,6 @@ private fun VerticalSingleToolbarInstance(
 
     val iconsAlphaDuration = 500
     val iconsClearanceTime = iconsAlphaDuration + 200
-    val textFieldExistenceDelay = iconsAlphaDuration - 100
     val textFieldAnimationDuration = 500
 
     val configuration = LocalConfiguration.current
@@ -838,8 +998,14 @@ private fun VerticalSingleToolbarInstance(
         startPadding + internalStartPadding + iconSize + internalEndPadding + spaceBetweenToolbarAndFab + fabSize + endPadding
 
     val maxTextFieldWidth = (screenWidthDp - totalSubtractionInDp).coerceIn(0.dp, 280.dp)
+    val railMode = !showRail
+    var toolbarVisibleState by rememberSaveable { mutableStateOf(!railMode) }
 
-    var toolbarVisibleState by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(railMode, isSearchActive, isSheetActive) {
+        if (railMode) {
+            toolbarVisibleState = isSearchActive || isSheetActive
+        }
+    }
 
     LaunchedEffect(isSelectionActive) {
         if (isSelectionActive && isSearchActive) {
@@ -854,8 +1020,10 @@ private fun VerticalSingleToolbarInstance(
         isSearchActive,
         allowToolbarScrollBehavior,
         isSelectionActive,
-        isAddModeActive
+        isAddModeActive,
+        railMode
     ) {
+        if (railMode) return@LaunchedEffect
         if (isSearchActive || !allowToolbarScrollBehavior || isSelectionActive || isAddModeActive) {
             toolbarVisibleState = true
         } else {
@@ -887,7 +1055,8 @@ private fun VerticalSingleToolbarInstance(
         }
     }
 
-    LaunchedEffect(lazyListState, allowToolbarScrollBehavior, isSearchActive) {
+    LaunchedEffect(lazyListState, allowToolbarScrollBehavior, isSearchActive, railMode) {
+        if (railMode) return@LaunchedEffect
         if (!isSearchActive && allowToolbarScrollBehavior) {
             snapshotFlow { lazyListState.isScrollInProgress }.debounce(2000L.milliseconds)
                 .collect { isScrolling ->
@@ -909,7 +1078,6 @@ private fun VerticalSingleToolbarInstance(
 
     LaunchedEffect(isSearchActive) {
         if (isSearchActive) {
-            delay(textFieldExistenceDelay.toLong().milliseconds)
             canShowTextField = true
             focusRequester.requestFocus()
         } else {
@@ -946,6 +1114,12 @@ private fun VerticalSingleToolbarInstance(
         label = "toolbarOffsetAnimation"
     )
 
+    val animatedToolbarVisibility by animateFloatAsState(
+        targetValue = if (toolbarVisibleState) 1f else 0f,
+        animationSpec = tween(durationMillis = 200),
+        label = "toolbarVisibilityAnimation"
+    )
+
     val textFieldFraction by animateFloatAsState(
         targetValue = if (canShowTextField) 1F else 0F,
         animationSpec = tween(durationMillis = textFieldAnimationDuration),
@@ -963,9 +1137,139 @@ private fun VerticalSingleToolbarInstance(
         label = "toolbarColor"
     )
 
+    val fabDiameter = if (docked) DefaultFABSize else FloatingActionButtonDefaults.LargeIconSize
+
+    val fabContent: @Composable () -> Unit = {
+        if (fabOverride != null) {
+            fabOverride()
+        } else {
+            AnimatedVisibility(
+                visible = isSearchActive || isFabEnabled,
+                enter = slideInHorizontally { fullWidth -> -fullWidth / 2 } +
+                        fadeIn(animationSpec = tween(durationMillis = 200)),
+                exit = slideOutHorizontally { fullWidth -> -fullWidth / 2 } +
+                        fadeOut(animationSpec = tween(durationMillis = 200))
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    val fabShape = FloatingActionButtonDefaults.shape
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val isPressed by interactionSource.collectIsPressedAsState()
+                    val isHovered by interactionSource.collectIsHoveredAsState()
+
+                    val fabIconTint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        colorScheme.onPrimaryContainer
+                    } else {
+                        colorScheme.onPrimary
+                    }
+                    val hazeThinColor = colorScheme.primary
+                    val shadowScale = if (docked) 0.45f else 1f
+                    val smallElevationPx = with(density) { (SmallerElevation * shadowScale).toPx() }
+                    val baseShadowAlpha = 0.7f
+                    val interactiveShadowAlpha = 0.9f
+                    val currentShadowRadius = if (isPressed || isHovered) smallElevationPx * 1.5f else smallElevationPx
+                    val currentShadowAlpha = if (isPressed || isHovered) interactiveShadowAlpha else baseShadowAlpha
+                    val currentShadowColor = colorScheme.scrim.copy(alpha = currentShadowAlpha)
+                    val currentYOffsetPx = with(density) { (SmallestSpacing * shadowScale).toPx() }
+                    val fabDiameterDp = fabDiameter
+                    val shadowMarginDp = SmallMediumSpacing
+
+                    Canvas(
+                        modifier = Modifier.size(fabDiameterDp + shadowMarginDp * 2)
+                    ) {
+                        val fabDiameterPx = with(density) { fabDiameterDp.toPx() }
+                        val insetPx = (size.minDimension - fabDiameterPx) / 2f
+
+                        val outline = fabShape.createOutline(
+                            size = androidx.compose.ui.geometry.Size(fabDiameterPx, fabDiameterPx),
+                            layoutDirection = layoutDirection,
+                            density = density,
+                        )
+                        val composePath = Path().apply { addOutline(outline) }
+                        drawIntoCanvas { canvas ->
+                            val frameworkPaint = android.graphics.Paint().apply {
+                                isAntiAlias = true
+                                style = android.graphics.Paint.Style.STROKE
+                                strokeWidth = with(this@Canvas) { 0.5.dp.toPx() }
+                                color = Color.Transparent.toArgb()
+                                setShadowLayer(
+                                    currentShadowRadius,
+                                    0f,
+                                    currentYOffsetPx,
+                                    currentShadowColor.toArgb()
+                                )
+                            }
+                            canvas.nativeCanvas.save()
+                            canvas.nativeCanvas.translate(insetPx, insetPx)
+                            canvas.nativeCanvas.drawPath(composePath.asAndroidPath(), frameworkPaint)
+                            canvas.nativeCanvas.restore()
+                        }
+                    }
+
+                    val rotationAngle = remember { Animatable(0f) }
+                    LaunchedEffect(isSearchActive, isSelectionActive, isAddModeActive) {
+                        if (isSearchActive || isSelectionActive || isAddModeActive) {
+                            rotationAngle.animateTo(
+                                targetValue = 45f,
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
+                            )
+                        } else {
+                            rotationAngle.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
+                            )
+                        }
+                    }
+
+                    FloatingActionButton(
+                        onClick = {
+                            when {
+                                isSelectionActive -> onClearSelection()
+                                isSearchActive -> {
+                                    onSearchQueryChanged("")
+                                    keyboardController?.hide()
+                                    onIsSearchActiveChange(false)
+                                }
+                                else -> onAddModeToggle()
+                            }
+                        },
+                        containerColor = Color.Transparent,
+                        shape = fabShape,
+                        elevation = FloatingActionButtonDefaults.elevation(NoElevation, NoElevation, NoElevation, NoElevation),
+                        interactionSource = interactionSource,
+                        modifier = Modifier
+                            .size(fabDiameter)
+                            .clip(FloatingActionButtonDefaults.shape)
+                            .background(colorScheme.primary)
+                            .then(
+                                if (docked) {
+                                    Modifier
+                                } else {
+                                    Modifier.hazeEffect(
+                                        state = hazeState,
+                                        style = HazeMaterials.ultraThin(hazeThinColor)
+                                    )
+                                }
+                            )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = if (isSearchActive || isSelectionActive) stringResource(R.string.cancel) else stringResource(R.string.add),
+                            tint = if (docked) colorScheme.onPrimary else fabIconTint,
+                            modifier = Modifier.rotate(rotationAngle.value)
+                        )
+                    }
+                }
+            }
+        }
+    }
+    val verticalIconsAlpha by animateFloatAsState(
+        targetValue = 1f,
+        animationSpec = tween(durationMillis = 250),
+        label = "verticalIconsAlpha"
+    )
+
     Box(modifier = Modifier.fillMaxSize()) {
-        // 1. Vertical actions container on the right side
-        Box(
+        if (showRail) Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .then(
@@ -974,11 +1278,10 @@ private fun VerticalSingleToolbarInstance(
                             .width(dockedWidth)
                             .fillMaxHeight()
                             .windowInsetsPadding(
-                                WindowInsets.safeDrawing.only(
-                                    WindowInsetsSides.End + WindowInsetsSides.Vertical
-                                )
+                                WindowInsets.systemBars
+                                    .union(WindowInsets.displayCutout)
+                                    .only(WindowInsetsSides.Vertical)
                             )
-                            .background(animatedToolbarColor)
                     } else {
                         Modifier
                             .padding(end = LargestPadding)
@@ -1007,13 +1310,36 @@ private fun VerticalSingleToolbarInstance(
                                 addModeContentOverride?.invoke(this)
                             }
                             else -> {
-                                AnimatedVisibility(
-                                    visible = showActionIconsExceptSearch,
-                                    enter = fadeIn(animationSpec = tween(durationMillis = 450)),
-                                    exit = fadeOut(animationSpec = tween(durationMillis = 100))
-                                ) {
-                                    defaultContent?.invoke(iconsAlphaDuration, showActionIconsExceptSearch)
+                                val verticalSearchTint by animateColorAsState(
+                                    targetValue = if (isSearchActive) colorScheme.primary else colorScheme.onSurface,
+                                    animationSpec = tween(300),
+                                    label = "verticalSearchTint"
+                                )
+                                if (isSearchEnabled) {
+                                    IconButton(
+                                        onClick = { onIsSearchActiveChange(!isSearchActive) },
+                                        colors = IconButtonDefaults.iconButtonColors(
+                                            containerColor = if (isSearchActive) {
+                                                colorScheme.secondaryContainer
+                                            } else {
+                                                Color.Transparent
+                                            },
+                                        ),
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Search,
+                                            contentDescription = stringResource(R.string.search),
+                                            tint = verticalSearchTint
+                                        )
+                                    }
                                 }
+                                Column(
+                                    modifier = Modifier.alpha(verticalIconsAlpha),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    defaultContent?.invoke(iconsAlphaDuration, true)
+                                }
+                                fabContent()
                             }
                         }
                     }
@@ -1023,10 +1349,10 @@ private fun VerticalSingleToolbarInstance(
             if (docked) {
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(vertical = MediumPadding),
+                        .fillMaxHeight()
+                        .padding(bottom = MediumLargePadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.Bottom
                 ) {
                     verticalContent()
                 }
@@ -1042,141 +1368,45 @@ private fun VerticalSingleToolbarInstance(
             }
         }
 
-        // 2. Searchbar + FAB at the bottom (exact same position, animation, IME, focus, and FAB placement as horizontal bar)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .padding(bottom = animatedBottomPadding.coerceAtLeast(NoPadding))
-                .offset(y = animatedToolbarOffset),
-            contentAlignment = Alignment.Center
-        ) {
-            val floatingBtnWidth by remember {
-                derivedStateOf {
-                    if (!isFabEnabled) ToolBarHeight.times(1 - textFieldFraction) else NoSpacing
-                }
+        if (showSearchBarInBottomBar) {
+            val bottomBarClearance = LocalBottomBarClearance.current
+            SideEffect {
+                bottomBarClearance.set(
+                    (toolbarHeight + MediumLargePadding - animatedToolbarOffset)
+                        .coerceAtLeast(NoPadding)
+                )
             }
-
-            HorizontalFloatingToolbar(
-                expanded = true,
-                floatingActionButton = {
-                    if (fabOverride != null) {
-                        fabOverride()
-                    } else {
-                        AnimatedVisibility(
-                            visible = isSearchActive || isFabEnabled,
-                            enter = slideInHorizontally { fullWidth -> -fullWidth / 2 } + fadeIn(animationSpec = tween(delayMillis = 600)),
-                            exit = slideOutHorizontally { fullWidth -> -fullWidth / 2 } + fadeOut()
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                val fabShape = FloatingActionButtonDefaults.shape
-                                val interactionSource = remember { MutableInteractionSource() }
-                                val isPressed by interactionSource.collectIsPressedAsState()
-                                val isHovered by interactionSource.collectIsHoveredAsState()
-
-                                val fabIconTint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                    colorScheme.onPrimaryContainer
-                                } else {
-                                    colorScheme.onPrimary
-                                }
-                                val hazeThinColor = colorScheme.primary
-                                val smallElevationPx = with(density) { SmallerElevation.toPx() }
-                                val baseShadowAlpha = 0.7f
-                                val interactiveShadowAlpha = 0.9f
-                                val currentShadowRadius = if (isPressed || isHovered) smallElevationPx * 1.5f else smallElevationPx
-                                val currentShadowAlpha = if (isPressed || isHovered) interactiveShadowAlpha else baseShadowAlpha
-                                val currentShadowColor = colorScheme.scrim.copy(alpha = currentShadowAlpha)
-                                val currentYOffsetPx = with(density) { SmallestSpacing.toPx() }
-
-                                Canvas(
-                                    modifier = Modifier.size(
-                                        FloatingActionButtonDefaults.LargeIconSize + ExtraLargerSpacing + if (isPressed || isHovered) MediumSpacing else SmallMediumSpacing
-                                    )
-                                ) {
-                                    val outline = fabShape.createOutline(this.size, layoutDirection, density)
-                                    val composePath = Path().apply { addOutline(outline) }
-                                    drawIntoCanvas { canvas ->
-                                        val frameworkPaint = android.graphics.Paint().apply {
-                                            isAntiAlias = true
-                                            style = android.graphics.Paint.Style.STROKE
-                                            strokeWidth = with(this@Canvas) { 0.5.dp.toPx() }
-                                            color = Color.Transparent.toArgb()
-                                            setShadowLayer(
-                                                currentShadowRadius,
-                                                0f,
-                                                currentYOffsetPx,
-                                                currentShadowColor.toArgb()
-                                            )
-                                        }
-                                        canvas.nativeCanvas.drawPath(composePath.asAndroidPath(), frameworkPaint)
-                                    }
-                                }
-
-                                val rotationAngle = remember { Animatable(0f) }
-                                LaunchedEffect(isSearchActive, isSelectionActive, isAddModeActive) {
-                                    if (isSearchActive || isSelectionActive || isAddModeActive) {
-                                        delay((if (isSearchActive) 700 else 0).milliseconds)
-                                        rotationAngle.animateTo(
-                                            targetValue = 45f,
-                                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
-                                        )
-                                    } else {
-                                        rotationAngle.animateTo(
-                                            targetValue = 0f,
-                                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
-                                        )
-                                    }
-                                }
-
-                                FloatingActionButton(
-                                    onClick = {
-                                        when {
-                                            isSelectionActive -> onClearSelection()
-                                            isSearchActive -> {
-                                                onSearchQueryChanged("")
-                                                keyboardController?.hide()
-                                                onIsSearchActiveChange(false)
-                                            }
-                                            else -> onAddModeToggle()
-                                        }
-                                    },
-                                    containerColor = Color.Transparent,
-                                    shape = fabShape,
-                                    elevation = FloatingActionButtonDefaults.elevation(NoElevation, NoElevation, NoElevation, NoElevation),
-                                    interactionSource = interactionSource,
-                                    modifier = Modifier
-                                        .clip(FloatingActionButtonDefaults.shape)
-                                        .background(colorScheme.primary)
-                                        .hazeEffect(state = hazeState, style = HazeMaterials.ultraThin(hazeThinColor))
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Add,
-                                        contentDescription = if (isSearchActive || isSelectionActive) stringResource(R.string.cancel) else stringResource(R.string.add),
-                                        tint = fabIconTint,
-                                        modifier = Modifier.rotate(rotationAngle.value)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                },
-                colors = FloatingToolbarDefaults.standardFloatingToolbarColors(animatedToolbarColor),
-                contentPadding = FloatingToolbarDefaults.ContentPadding,
+            Box(
                 modifier = Modifier
-                    .height(toolbarHeight)
-                    .padding(start = floatingBtnWidth)
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .padding(
+                        end = if (docked) dockedWidth else NoPadding,
+                        bottom = animatedBottomPadding.coerceAtLeast(NoPadding),
+                    )
+                    .offset(y = animatedToolbarOffset)
+                    .alpha(animatedToolbarVisibility),
+                contentAlignment = Alignment.Center
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (isSearchEnabled) {
-                        IconButton(onClick = { onIsSearchActiveChange(true) }) {
-                            Icon(
-                                Icons.Filled.Search,
-                                contentDescription = stringResource(R.string.search),
-                                tint = colorScheme.onSurface
-                            )
-                        }
-                    }
-                    Box(contentAlignment = Alignment.Center) {
+                HorizontalFloatingToolbar(
+                    expanded = true,
+                    colors = FloatingToolbarDefaults.standardFloatingToolbarColors(animatedToolbarColor),
+                    contentPadding = FloatingToolbarDefaults.ContentPadding,
+                    modifier = Modifier
+                        .height(toolbarHeight)
+                        .then(
+                            if (docked) {
+                                Modifier
+                            } else {
+                                Modifier.hazeEffect(state = hazeState, style = HazeMaterials.ultraThin())
+                            }
+                        )
+                ) {
+                    AnimatedVisibility(
+                        visible = canShowTextField,
+                        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+                        exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+                    ) {
                         XenonTextField(
                             value = currentSearchQuery,
                             enabled = canShowTextField,

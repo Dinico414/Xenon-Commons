@@ -5,12 +5,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -56,7 +59,7 @@ fun FlexTopAppBar(
     navigationIconContentColor: Color = MaterialTheme.colorScheme.onSurface,
     actionIconContentColor: Color = MaterialTheme.colorScheme.onSurface,
     mainContextFont: FontFamily = QuicksandTitleVariable,
-    subContextFont: FontFamily? = null,
+    horizontalInsets: PaddingValues = PaddingValues(),
     content: @Composable (paddingValues: PaddingValues) -> Unit,
 ) {
     val localDensity = LocalDensity.current
@@ -82,7 +85,6 @@ fun FlexTopAppBar(
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            // Dummy LargeTopAppBar – consumes the scroll behavior and provides the background/colors
             LargeTopAppBar(
                 title = {},
                 collapsedHeight = collapsedHeight,
@@ -94,10 +96,11 @@ fun FlexTopAppBar(
                     titleContentColor = Color.Transparent,
                     actionIconContentColor = actionIconContentColor
                 ),
-                scrollBehavior = scrollBehavior
+                scrollBehavior = scrollBehavior,
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                modifier = Modifier.padding(horizontalInsets),
             )
 
-            // fraction: 0f -> fully expanded, 1f -> fully collapsed
             val fraction = if (expandable) scrollBehavior.state.collapsedFraction else 1f
             val curHeight = collapsedHeight.times(fraction) +
                     expandedHeight.times(1 - fraction)
@@ -108,10 +111,10 @@ fun FlexTopAppBar(
                 Alignment.CenterStart -> sqrt(fraction) * (boxWidth / localDensity.density) + 8
                 else -> 0f
             }
-
-            // Real visible TopAppBar (transparent background, custom content)
             CenterAlignedTopAppBar(
                 expandedHeight = curHeight,
+                windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top),
+                modifier = Modifier.padding(horizontalInsets),
                 title = {
                     // Navigation icon
                     Box(

@@ -1,7 +1,8 @@
 package com.xenon.mylibrary
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,13 +14,20 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,30 +39,42 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xenon.mylibrary.res.ToolbarSlot
 import com.xenon.mylibrary.theme.QuicksandTitleVariable
 import com.xenon.mylibrary.values.ExtraBigCornerRadius
 import com.xenon.mylibrary.values.FullCornerRadius
 import com.xenon.mylibrary.values.HugeBiggerSpacing
 import com.xenon.mylibrary.values.HugerSpacing
+import com.xenon.mylibrary.values.LargestPadding
 import com.xenon.mylibrary.values.SmallButtonSize
 import com.xenon.mylibrary.values.SmallPadding
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.ui.util.lerp as floatLerp
+
+private val SnackbarMaxWidth: Dp = 560.dp
 
 @Suppress("unused")
 @Composable
@@ -91,66 +111,202 @@ fun ActivityScreen(
     subContextFont: FontFamily? = null,
     drawerState: AdaptiveDrawerState = rememberAdaptiveDrawerState(),
     drawerMode: DrawerMode? = null,
+    pinDrawerByDefaultOnWideScreens: Boolean = true,
     drawerWidth: Dp = 360.dp,
     isSpannedMode: Boolean? = null,
     spannedHingeGap: Dp? = null,
     drawerContent: (@Composable (mode: DrawerMode) -> Unit)? = null,
+    onNavigationIconToggleOverride: (() -> Unit)? = null,
+    isNavigationTapDisabled: Boolean = false,
+    allowDrawerPinning: Boolean = true,
     rightSliverContent: (@Composable () -> Unit)? = null,
     rightSliverWidth: Dp = 80.dp,
+    bottomBar: (@Composable () -> Unit)? = null,
+    snackbarHost: (@Composable () -> Unit)? = null,
+    overlayContent: (@Composable () -> Unit)? = null,
+    isOverlayDisabled: Boolean = false,
+    sheetOpen: Boolean = false,
+    toolbar: (@Composable (slot: ToolbarSlot) -> Unit)? = null,
+    spannedToolbar: (@Composable () -> Unit)? = null,
+    useVerticalToolbar: Boolean? = null,
+    railWidth: Dp = 72.dp,
     content: @Composable (PaddingValues) -> Unit,
     dialogs: @Composable () -> Unit = {},
 ) {
     val deviceConfig = com.xenon.mylibrary.theme.LocalDeviceConfig.current
     val activeSpanned = isSpannedMode ?: deviceConfig.isSpannedMode
     val activeHingeGap = spannedHingeGap ?: deviceConfig.hingeGapDp
+    val haptic = LocalHapticFeedback.current
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val hasDrawer = drawerContent != null
         val isWideScreen = activeSpanned || isLargeScreenLayout || (maxWidth >= DrawerDockedBreakpoint)
-        val effectiveRightSliver = if (isWideScreen) rightSliverContent else null
+        val isHugeScreen = maxWidth >= DrawerAlwaysPinnedBreakpoint
+
+        // --- Toolbar hosting -------------------------------------------------------------
+        val configurationForOrientation = LocalConfiguration.current
+        val isLandscapeWindow =
+            configurationForOrientation.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val railAllowed = !deviceConfig.isSurfaceDuo
+        val effectiveUseVerticalToolbar = railAllowed && (useVerticalToolbar
+            ?: (isLandscapeWindow && maxWidth >= DrawerDockedBreakpoint))
+        val hostedBottomBar: (@Composable () -> Unit)? = when {
+            activeSpanned && spannedToolbar != null -> spannedToolbar
+            toolbar == null -> bottomBar
+            effectiveUseVerticalToolbar -> { { toolbar(ToolbarSlot.SearchBarOnly) } }
+            else -> { { toolbar(ToolbarSlot.Both) } }
+        }
+        val hostedRightSliverSource: (@Composable () -> Unit)? = when {
+            toolbar == null -> rightSliverContent
+            effectiveUseVerticalToolbar -> { { toolbar(ToolbarSlot.RailOnly) } }
+            else -> null
+        }
+        val railIsShown = hostedRightSliverSource != null && effectiveUseVerticalToolbar
+        val effectiveRightSliverWidth =
+            if (railIsShown) railWidth else rightSliverWidth
+        val effectiveRightSliver =
+            if (isWideScreen && railIsShown) hostedRightSliverSource else null
+        val layoutDirectionForInsets =
+            androidx.compose.ui.platform.LocalLayoutDirection.current
+        val safeDrawingInsetsForBar = WindowInsets.safeDrawing.asPaddingValues()
+        val safeStartInset = safeDrawingInsetsForBar.calculateStartPadding(layoutDirectionForInsets)
+        val safeEndInset = safeDrawingInsetsForBar.calculateEndPadding(layoutDirectionForInsets)
         val scope = rememberCoroutineScope()
-        val onNavigationClick: (() -> Unit)? = onNavigationIconClick
-            ?: drawerContent?.let { { scope.launch { drawerState.toggleAdaptive(isWideScreen) } } }
+        val canPin = hasDrawer && isWideScreen && allowDrawerPinning
+
+        var didApplyDefaultPresentation by rememberSaveable { mutableStateOf(false) }
+
+        // --- Dual-screen (Surface Duo) has its own rules -------------------------------
+        // Spanned: the drawer *starts* as the left panel and the content as the right, giving the
+        // 50/50 split UI. It is not locked there, though \u2014 the navigation icon stays available so
+        // the user can long-press to swap between the split UI and the normal single-pane UI, and
+        // tap to slide the overlay in.
+        //
+        // Spanned also has to override the width rule below: at 1113dp it would otherwise count as
+        // "huge desktop" and be locked permanently, which is what hid the icon.
+        val spannedSplit = hasDrawer && activeSpanned && drawerMode == null && allowDrawerPinning
+        val lockDrawerOpen = hasDrawer && isHugeScreen && !activeSpanned && drawerMode == null &&
+            onNavigationIconToggleOverride == null
+        val shouldPinInitially = when {
+            drawerMode != null -> false
+            spannedSplit -> true
+            canPin -> pinDrawerByDefaultOnWideScreens
+            else -> false
+        }
+
+        LaunchedEffect(allowDrawerPinning) {
+            if (!allowDrawerPinning && drawerState.isPinned) drawerState.showOverlay()
+        }
+
+        SideEffect {
+            drawerState.alwaysPinned = lockDrawerOpen
+        }
+
+        LaunchedEffect(canPin, shouldPinInitially, drawerMode) {
+            if (shouldPinInitially && !didApplyDefaultPresentation) {
+                drawerState.snapPinned()
+                didApplyDefaultPresentation = true
+            }
+        }
+
+        val isDrawerLockedOpen = lockDrawerOpen || drawerState.isLockedPinned
+        val hasDrawerToggle = drawerContent != null || onNavigationIconClick != null ||
+            onNavigationIconToggleOverride != null
+        val tapDisabled = isNavigationTapDisabled || drawerState.isPinned || isOverlayDisabled
+
+        val onToggleDrawer: (() -> Unit)? = when {
+            onNavigationIconClick != null -> onNavigationIconClick
+            tapDisabled -> null
+            drawerContent != null -> {
+                {
+                    scope.launch {
+                        if (drawerState.isOpen && !drawerState.isOverlay) {
+                            drawerState.showOverlay()
+                        } else {
+                            drawerState.toggleAdaptive()
+                        }
+                    }
+                }
+            }
+            else -> null
+        }
+        val onPinDrawer: (() -> Unit)? = when {
+            onNavigationIconToggleOverride != null -> onNavigationIconToggleOverride
+            canPin -> { { scope.launch { drawerState.togglePinned() } } }
+            else -> null
+        }
+
+        val hideMenuIconForLockedDrawer = isDrawerLockedOpen
 
         val navigationIconSlot = @Composable {
-            val interactionSource = remember { MutableInteractionSource() }
-            val boxModifier = Modifier
-                .defaultMinSize(minWidth = SmallButtonSize)
-                .clip(RoundedCornerShape(FullCornerRadius))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .then(
-                    if (onNavigationClick != null) {
-                        Modifier.clickable(
-                            onClick = onNavigationClick,
-                            role = Role.Button,
-                            interactionSource = interactionSource,
-                            indication = ripple(bounded = true),
-                        )
-                    } else {
-                        Modifier
-                    }
-                )
+            if (!isDrawerLockedOpen || hasNavigationIconExtraContent) {
+                val interactionSource = remember { MutableInteractionSource() }
+                val hasIconContent = navigationIcon != null ||
+                    hasNavigationIconExtraContent ||
+                    (hasDrawerToggle && drawerContent == null)
+                val boxModifier = Modifier
+                    .defaultMinSize(minWidth = SmallButtonSize)
+                    .then(
+                        if (hasIconContent) {
+                            Modifier
+                                .clip(RoundedCornerShape(FullCornerRadius))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .then(
+                        if (onToggleDrawer != null || onPinDrawer != null) {
+                            Modifier.combinedClickable(
+                                onClick = { onToggleDrawer?.invoke() },
+                                onLongClick = if (onPinDrawer != null) {
+                                    {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onPinDrawer.invoke()
+                                    }
+                                } else {
+                                    null
+                                },
+                                role = Role.Button,
+                                interactionSource = interactionSource,
+                                indication = ripple(bounded = true),
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
 
-            Box(modifier = Modifier.width(HugeBiggerSpacing), contentAlignment = Alignment.Center) {
-                Box(modifier = boxModifier, contentAlignment = Alignment.Center) {
-                    CompositionLocalProvider(LocalContentColor provides appBarNavigationIconContentColor) {
-                        Row(
-                            modifier = Modifier
-                                .padding(start = navigationIconStartPadding, end = navigationIconPadding)
-                                .padding(vertical = navigationIconPadding),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(navigationIconSpacing),
-                        ) {
-                            if (navigationIcon != null) {
-                                navigationIcon()
-                            } else if (onNavigationClick != null) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Menu,
-                                    contentDescription = "Navigation drawer",
-                                    tint = appBarNavigationIconContentColor,
-                                )
-                            }
-                            if (hasNavigationIconExtraContent) {
-                                navigationIconExtraContent()
+                Box(
+                    modifier = Modifier.width(HugeBiggerSpacing),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(modifier = boxModifier, contentAlignment = Alignment.Center) {
+                        CompositionLocalProvider(LocalContentColor provides appBarNavigationIconContentColor) {
+                            Row(
+                                modifier = Modifier
+                                    .padding(start = navigationIconStartPadding, end = navigationIconPadding)
+                                    .padding(vertical = navigationIconPadding),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(navigationIconSpacing),
+                            ) {
+                                if (!hideMenuIconForLockedDrawer) {
+                                    if (navigationIcon != null) {
+                                        navigationIcon()
+                                    } else if (hasDrawerToggle) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Menu,
+                                            contentDescription = if (canPin) {
+                                                "Navigation drawer. Long press to pin."
+                                            } else {
+                                                "Navigation drawer"
+                                            },
+                                            tint = appBarNavigationIconContentColor,
+                                        )
+                                    }
+                                }
+                                if (hasNavigationIconExtraContent) {
+                                    navigationIconExtraContent()
+                                }
                             }
                         }
                     }
@@ -158,7 +314,18 @@ fun ActivityScreen(
             }
         }
 
-        val screen: @Composable () -> Unit = {
+        val screenFor: @Composable (wide: Boolean, pinnedFraction: Float) -> Unit = { wide, pinnedFraction ->
+            val contentIsLarge = isLargeScreenLayout && wide
+            val contentLeftInset = 1f - pinnedFraction
+            val barEndInset = if (effectiveRightSliver != null) {
+                effectiveRightSliverWidth + safeEndInset
+            } else {
+                safeEndInset
+            }
+            val barHorizontalInsets = PaddingValues(
+                start = safeStartInset * contentLeftInset,
+                end = barEndInset,
+            )
             when (flexModel) {
                 "FlexTopAppBar" -> FlexTopAppBar(
                     collapsedHeight = collapsedHeight,
@@ -176,7 +343,7 @@ fun ActivityScreen(
                     },
                     navigationIcon = navigationIconSlot,
                     actions = actions,
-                    titleAlignment = if (onNavigationClick == null && !hasNavigationIconExtraContent) {
+                    titleAlignment = if (onToggleDrawer == null && !hasNavigationIconExtraContent) {
                         Alignment.Center
                     } else {
                         Alignment.CenterStart
@@ -186,7 +353,7 @@ fun ActivityScreen(
                     navigationIconContentColor = appBarNavigationIconContentColor,
                     actionIconContentColor = appBarActionIconContentColor,
                     mainContextFont = mainContextFont,
-                    subContextFont = subContextFont,
+                    horizontalInsets = barHorizontalInsets,
                     modifier = modifier,
                 ) { padding ->
                     SharedScreenContent(
@@ -195,15 +362,17 @@ fun ActivityScreen(
                         screenBackgroundColor = screenBackgroundColor,
                         contentBackgroundColor = contentBackgroundColor,
                         contentCornerRadius = contentCornerRadius,
-                        isLargeScreenLayout = isLargeScreenLayout,
                         rightSliverContent = effectiveRightSliver,
-                        rightSliverWidth = rightSliverWidth,
+                        rightSliverWidth = effectiveRightSliverWidth,
+                        leftInsetFraction = contentLeftInset,
+                        snackbarHost = snackbarHost,
                         content = content,
                         dialogs = dialogs,
                     )
                 }
 
                 "FlexTopContainer" -> FlexTopContainer(
+                    horizontalInsets = barHorizontalInsets,
                     modifier = modifier,
                     collapsedHeight = collapsedHeight,
                     expandedHeight = expandedHeight,
@@ -219,16 +388,17 @@ fun ActivityScreen(
                         screenBackgroundColor = screenBackgroundColor,
                         contentBackgroundColor = contentBackgroundColor,
                         contentCornerRadius = contentCornerRadius,
-                        isLargeScreenLayout = isLargeScreenLayout,
                         rightSliverContent = effectiveRightSliver,
-                        rightSliverWidth = rightSliverWidth,
+                        rightSliverWidth = effectiveRightSliverWidth,
+                        leftInsetFraction = contentLeftInset,
+                        snackbarHost = snackbarHost,
                         content = content,
                         dialogs = dialogs,
                     )
                 }
 
                 "TopContainer" -> TopContainer(
-                    modifier = modifier,
+                    modifier = modifier.padding(barHorizontalInsets),
                     collapsedHeight = collapsedHeight,
                     expandedHeight = expandedHeight,
                     expand = expand,
@@ -242,9 +412,10 @@ fun ActivityScreen(
                         screenBackgroundColor = screenBackgroundColor,
                         contentBackgroundColor = contentBackgroundColor,
                         contentCornerRadius = contentCornerRadius,
-                        isLargeScreenLayout = isLargeScreenLayout,
-                        rightSliverContent = rightSliverContent,
-                        rightSliverWidth = rightSliverWidth,
+                        rightSliverContent = effectiveRightSliver,
+                        rightSliverWidth = effectiveRightSliverWidth,
+                        leftInsetFraction = contentLeftInset,
+                        snackbarHost = snackbarHost,
                         content = content,
                         dialogs = dialogs,
                     )
@@ -253,17 +424,31 @@ fun ActivityScreen(
         }
 
         if (drawerContent == null) {
-            screen()
+            screenFor(isLargeScreenLayout, 0f)
         } else {
-            AdaptiveDrawerLayout(
-                mode = drawerMode,
-                state = drawerState,
-                drawerWidth = drawerWidth,
-                isSpannedMode = activeSpanned,
-                spannedHingeGap = activeHingeGap,
-                drawerContent = drawerContent,
-                content = screen,
-            )
+            val contentIsWide = if (drawerMode == null) {
+                isLargeScreenLayout && drawerState.isPinned
+            } else {
+                isLargeScreenLayout && drawerMode == DrawerMode.Pinned
+            }
+            val contentSpansBothPanels = activeSpanned && !drawerState.isPinned
+
+            CompositionLocalProvider(
+                LocalContentSpansBothPanels provides contentSpansBothPanels
+            ) {
+                AdaptiveDrawerLayout(
+                    mode = drawerMode,
+                    state = drawerState,
+                    drawerWidth = drawerWidth,
+                    isSpannedMode = activeSpanned,
+                    spannedHingeGap = activeHingeGap,
+                    bottomBar = hostedBottomBar,
+                    overlayContent = overlayContent,
+                    isOverlayDisabled = isOverlayDisabled || sheetOpen,
+                    drawerContent = drawerContent,
+                    content = { screenFor(contentIsWide, drawerState.pinFraction) },
+                )
+            }
         }
     }
 }
@@ -275,12 +460,23 @@ private fun SharedScreenContent(
     screenBackgroundColor: Color,
     contentBackgroundColor: Color,
     contentCornerRadius: Dp,
-    isLargeScreenLayout: Boolean,
     rightSliverContent: (@Composable () -> Unit)?,
     rightSliverWidth: Dp,
+    leftInsetFraction: Float = 1f,
+    snackbarHost: (@Composable () -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit,
     dialogs: @Composable () -> Unit,
 ) {
+    val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val safeDrawing = WindowInsets.safeDrawing.asPaddingValues()
+    val safeStart = safeDrawing.calculateStartPadding(layoutDirection)
+    val safeEnd = safeDrawing.calculateEndPadding(layoutDirection)
+    val hasSliver = rightSliverContent != null
+    val safeBottom = safeDrawing.calculateBottomPadding()
+    val bottomBarClearance = LocalBottomBarClearance.current.value
+    val snackbarBottomPadding =
+        safeBottom + LargestPadding + bottomBarClearance
+
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -292,14 +488,11 @@ private fun SharedScreenContent(
                 .fillMaxHeight()
                 .padding(top = paddingValuesFromAppBar.calculateTopPadding())
                 .padding(
-                    if (isLargeScreenLayout) {
-                        WindowInsets.safeDrawing.only(WindowInsetsSides.End).asPaddingValues()
-                    } else {
-                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()
-                    }
+                    start = safeStart * leftInsetFraction,
+                    end = if (hasSliver) 0.dp else safeEnd,
                 )
         ) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(modifier)
@@ -307,19 +500,37 @@ private fun SharedScreenContent(
                     .background(contentBackgroundColor)
             ) {
                 content(paddingValuesFromAppBar)
+                snackbarHost?.let { host ->
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                start = LargestPadding,
+                                end = LargestPadding,
+                                bottom = snackbarBottomPadding,
+                            )
+                            .widthIn(max = SnackbarMaxWidth)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        host()
+                    }
+                }
             }
         }
 
         if (rightSliverContent != null) {
             Box(
                 modifier = Modifier
-                    .width(rightSliverWidth)
+                    .width(rightSliverWidth + safeEnd)
                     .fillMaxHeight()
+                    .padding(end = safeEnd)
                     .windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(
-                            WindowInsetsSides.End + WindowInsetsSides.Vertical
-                        )
-                    )
+                        WindowInsets.systemBars
+                            .union(WindowInsets.displayCutout)
+                            .only(WindowInsetsSides.Vertical)
+                    ),
+                contentAlignment = Alignment.Center,
             ) {
                 rightSliverContent()
             }

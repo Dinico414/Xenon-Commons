@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,9 +29,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -37,26 +39,54 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.xenon.mylibrary.theme.LocalDeviceConfig
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
+import dev.chrisbanes.haze.materials.HazeMaterials
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** How the navigation drawer is presented for the current window size or device mode. */
 enum class DrawerMode {
-    /** Slides in above the content behind a scrim. Used on phones. */
     Overlay,
-
-    /** Sits beside the content in the layout and insets it. Used on foldables, tablets, and desktop. */
-    Implemented;
+    Pinned;
 
     companion object {
-        @Deprecated("Renamed to Implemented", ReplaceWith("DrawerMode.Implemented"))
-        val Docked: DrawerMode get() = Implemented
+        @Deprecated("Renamed to Pinned", ReplaceWith("DrawerMode.Pinned"))
+        val Implemented: DrawerMode get() = Pinned
+
+        @Deprecated("Renamed to Pinned", ReplaceWith("DrawerMode.Pinned"))
+        val Docked: DrawerMode get() = Pinned
+    }
+}
+val DrawerDockedBreakpoint: Dp = 600.dp
+
+/**
+ * - below 600dp   overlay only
+ * - 600-1000dp    both presentations, toggle available
+ * - 1000dp and up pinned only
+ */
+val DrawerAlwaysPinnedBreakpoint: Dp = 1000.dp
+
+val LocalPinnedDrawerInset = compositionLocalOf { 0.dp }
+
+val LocalPinnedDrawerFraction = compositionLocalOf { 0f }
+
+@Stable
+class BottomBarClearance internal constructor() {
+    var value: Dp by mutableStateOf(0.dp)
+        internal set
+
+    internal fun set(to: Dp) {
+        value = to
     }
 }
 
-/** Window width at or above which the drawer is implemented into layout instead of overlaying. */
-val DrawerDockedBreakpoint: Dp = 600.dp
+val LocalBottomBarClearance = compositionLocalOf { BottomBarClearance() }
+
+val LocalContentSpansBothPanels = compositionLocalOf { false }
 
 private const val HalfOpenFraction = 0.5f
 
@@ -65,14 +95,6 @@ private val DrawerSpring = spring<Float>(
     stiffness = Spring.StiffnessMediumLow,
 )
 
-/**
- * Holds reveal progress and presentation mode for an adaptive navigation drawer.
- *
- * A single drawer instance animates seamlessly between [DrawerMode.Overlay] and [DrawerMode.Implemented]
- * without recreating composables or losing state.
- *
- * [fraction] is `0f` when hidden and `1f` when fully revealed.
- */
 @Stable
 class AdaptiveDrawerState internal constructor(
     initialMode: DrawerMode = DrawerMode.Overlay,
@@ -80,61 +102,120 @@ class AdaptiveDrawerState internal constructor(
 ) {
     var currentMode: DrawerMode by mutableStateOf(initialMode)
         internal set
+    var alwaysPinned: Boolean by mutableStateOf(false)
+        internal set
+    val isLockedPinned: Boolean
+        get() = alwaysPinned
 
     private val anchor = Animatable(if (initiallyOpen) 1f else 0f)
+    private val pinAnchor = Animatable(
+        if (initiallyOpen && initialMode == DrawerMode.Pinned) 1f else 0f
+    )
+    private val styleAnchor = Animatable(
+        if (initiallyOpen && initialMode == DrawerMode.Pinned) 1f else 0f
+    )
 
     val fraction: Float get() = anchor.value
-
+    val pinFraction: Float get() = pinAnchor.value
+    val styleFraction: Float get() = styleAnchor.value
     val isOpen: Boolean get() = anchor.value >= HalfOpenFraction
 
-    val isImplemented: Boolean get() = (currentMode == DrawerMode.Implemented) && isOpen
+    private suspend fun animateBoth(reveal: Float, pin: Float) = coroutineScope {
+        launch { anchor.animateTo(reveal, DrawerSpring) }
+        launch { pinAnchor.animateTo(pin, DrawerSpring) }
+    }
 
+    val isPinned: Boolean get() = (currentMode == DrawerMode.Pinned) && isOpen
+
+    @Deprecated("Renamed to isPinned", ReplaceWith("isPinned"))
+    val isImplemented: Boolean get() = isPinned
     val isOverlay: Boolean get() = (currentMode == DrawerMode.Overlay) && isOpen
 
     suspend fun openOverlay() {
         currentMode = DrawerMode.Overlay
-        anchor.animateTo(1f, DrawerSpring)
+        styleAnchor.snapTo(0f)
+        animateBoth(reveal = 1f, pin = 0f)
     }
 
-    suspend fun implement() {
-        currentMode = DrawerMode.Implemented
-        anchor.animateTo(1f, DrawerSpring)
+    suspend fun pin() {
+        currentMode = DrawerMode.Pinned
+        styleAnchor.snapTo(1f)
+        animateBoth(reveal = 1f, pin = 1f)
     }
+
+    @Deprecated("Renamed to pin()", ReplaceWith("pin()"))
+    suspend fun implement() = pin()
 
     suspend fun open() {
-        anchor.animateTo(1f, DrawerSpring)
+        animateBoth(reveal = 1f, pin = if (currentMode == DrawerMode.Pinned) 1f else 0f)
     }
 
     suspend fun close() {
-        anchor.animateTo(0f, DrawerSpring)
-    }
+        if (isLockedPinned) return
+        val leavingPinned = currentMode == DrawerMode.Pinned
 
-    /**
-     * Cycles drawer state with a single button:
-     * - On phone (`isWideScreen == false`): Closed -> Overlay -> Closed
-     * - On foldable/tablet (`isWideScreen == true`): Closed -> Expand (Overlay) -> Implement (Implemented) -> Collapse (Closed)
-     */
-    suspend fun toggleAdaptive(isWideScreen: Boolean) {
-        if (!isWideScreen) {
-            if (isOpen) close() else openOverlay()
-        } else {
-            if (!isOpen) {
-                openOverlay()
-            } else if (currentMode == DrawerMode.Overlay) {
-                implement()
-            } else {
-                close()
+        currentMode = DrawerMode.Overlay
+        if (leavingPinned) {
+            coroutineScope {
+                launch { pinAnchor.animateTo(0f, DrawerSpring) }
+                launch { anchor.animateTo(0f, DrawerSpring) }
             }
+            styleAnchor.snapTo(0f)
+        } else {
+            animateBoth(reveal = 0f, pin = 0f)
+            styleAnchor.snapTo(0f)
         }
     }
+
+    suspend fun toggleAdaptive(isWideScreen: Boolean = true) {
+        if (isOpen) close() else openOverlay()
+    }
+
+    suspend fun showOverlay() {
+        currentMode = DrawerMode.Overlay
+        if (isOpen) {
+            animateBoth(reveal = 1f, pin = 0f)
+        } else {
+            openOverlay()
+        }
+    }
+    internal suspend fun snapPinned() {
+        if (currentMode == DrawerMode.Pinned && isOpen) return
+        currentMode = DrawerMode.Pinned
+        anchor.snapTo(1f)
+        pinAnchor.snapTo(1f)
+        styleAnchor.snapTo(1f)
+    }
+    suspend fun togglePinned() {
+        if (isLockedPinned) return
+        when {
+            isPinned -> close()
+            isOverlay -> {
+                close()
+                pin()
+            }
+            else -> pin()
+        }
+    }
+
+    fun canPinAt(width: Dp): Boolean = isDrawerPinnableWidth(width)
 
     suspend fun toggle() {
         if (isOpen) close() else open()
     }
 
-    internal suspend fun dragTo(value: Float) = anchor.snapTo(value.coerceIn(0f, 1f))
+    internal suspend fun dragTo(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        anchor.snapTo(clamped)
+        pinAnchor.snapTo(0f)
+    }
 
     internal suspend fun settle(target: Float) {
+        if (isLockedPinned) {
+            anchor.snapTo(1f)
+            pinAnchor.snapTo(1f)
+            return
+        }
         if (target >= HalfOpenFraction) open() else close()
     }
 }
@@ -155,14 +236,9 @@ fun rememberAdaptiveDrawerState(
         AdaptiveDrawerState(initialMode = initialMode, initiallyOpen = initiallyOpen)
     }
 
-/**
- * Hosts a single [drawerContent] next to [content].
- *
- * Smoothly interpolates between:
- * - [DrawerMode.Overlay]: drawer slides over content behind a scrim.
- * - [DrawerMode.Implemented]: drawer sits beside content in layout. On dual-screen / Surface Duo spanned
- *   mode (`isSpannedMode == true`), content splits 50/50 across displays with a central hinge gap.
- */
+fun isDrawerPinnableWidth(width: Dp): Boolean = width >= DrawerDockedBreakpoint
+
+@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun AdaptiveDrawerLayout(
     modifier: Modifier = Modifier,
@@ -172,8 +248,12 @@ fun AdaptiveDrawerLayout(
     isSpannedMode: Boolean? = null,
     spannedHingeGap: Dp? = null,
     scrimColor: Color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f),
+    blurBehindOverlay: Boolean = true,
+    bottomBar: (@Composable () -> Unit)? = null,
     drawerContent: @Composable (mode: DrawerMode) -> Unit,
     content: @Composable () -> Unit,
+    overlayContent: (@Composable () -> Unit)? = null,
+    isOverlayDisabled: Boolean = false,
 ) {
     val deviceConfig = LocalDeviceConfig.current
     val activeSpanned = isSpannedMode ?: deviceConfig.isSpannedMode
@@ -184,50 +264,112 @@ fun AdaptiveDrawerLayout(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val totalWidth = maxWidth
         val effectiveMode = mode ?: state.currentMode
+        val drawerStateLocked = state.isLockedPinned
 
-        val implementedDrawerWidth = if (activeSpanned) {
+        val pinnedDrawerWidth = if (activeSpanned) {
             ((totalWidth - activeHingeGap) / 2f).coerceAtLeast(0.dp)
         } else {
             drawerWidth
         }
 
-        val implementedContentInset = if (activeSpanned) {
+        val pinnedContentInset = if (activeSpanned) {
             ((totalWidth + activeHingeGap) / 2f).coerceAtLeast(0.dp)
         } else {
             drawerWidth
         }
 
-        val targetDock = if (effectiveMode == DrawerMode.Implemented) 1f else 0f
-        val dockAnchor = remember { Animatable(targetDock) }
-
-        LaunchedEffect(effectiveMode) {
-            dockAnchor.animateTo(targetDock, DrawerSpring)
+        LaunchedEffect(isOverlayDisabled) {
+            if (isOverlayDisabled && state.isOverlay) {
+                state.close()
+            }
         }
 
-        val fraction = state.fraction
-        val docked = dockAnchor.value
+        val targetPinned = drawerStateLocked || effectiveMode == DrawerMode.Pinned
 
-        val activeDrawerWidth = lerp(drawerWidth, implementedDrawerWidth, docked)
-        val activeContentInset = lerp(0.dp, implementedContentInset, fraction * docked)
+        val reveal = state.fraction
+
+        val pin = when {
+            mode != null -> if (targetPinned) 1f else 0f
+            drawerStateLocked -> 1f
+            else -> state.pinFraction
+        }
+
+        val activeDrawerWidth = lerp(drawerWidth, pinnedDrawerWidth, pin)
+        val activeContentInset = lerp(0.dp, pinnedContentInset, pin)
         val drawerWidthPx = with(LocalDensity.current) { activeDrawerWidth.toPx() }
-        val drawerOffset = -(1f - fraction) * drawerWidthPx * (1f - docked)
-        val scrimAlpha = fraction * (1f - docked)
 
+        val drawerOffset = -(1f - reveal) * drawerWidthPx
+
+        val scrimAlpha = if (pin > 0f) 0f else reveal
+
+        val hazeState = remember { HazeState() }
+        val blurActive = blurBehindOverlay && scrimAlpha > 0f
+
+        val bottomBarClearance = remember { BottomBarClearance() }
+
+        CompositionLocalProvider(LocalBottomBarClearance provides bottomBarClearance) {
         Box(modifier = Modifier.fillMaxSize()) {
+            val canDragOpen = !targetPinned && !isOverlayDisabled && reveal < 1f
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = activeContentInset),
+                    .padding(start = activeContentInset)
+                    .then(if (blurActive) Modifier.hazeSource(hazeState) else Modifier)
+                    .then(
+                        if (canDragOpen) {
+                            Modifier.drawerDragHandle(state, drawerWidthPx, scope)
+                        } else {
+                            Modifier
+                        }
+                    ),
             ) {
-                content()
+                CompositionLocalProvider(LocalPinnedDrawerInset provides activeContentInset) {
+                    content()
+                }
+            }
+
+            overlayContent?.let { overlay ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = activeContentInset),
+                ) {
+                    overlay()
+                }
+            }
+
+            bottomBar?.let { bar ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = activeContentInset)
+                        .then(if (blurActive) Modifier.hazeSource(hazeState) else Modifier),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    CompositionLocalProvider(
+                        LocalPinnedDrawerInset provides activeContentInset
+                    ) {
+                        bar()
+                    }
+                }
             }
 
             if (scrimAlpha > 0f) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .graphicsLayer { alpha = scrimAlpha }
-                        .background(scrimColor)
+                        .then(
+                            if (blurActive) {
+                                Modifier.hazeEffect(
+                                    state = hazeState,
+                                    style = HazeMaterials.ultraThin(),
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .background(scrimColor.copy(alpha = scrimColor.alpha * scrimAlpha))
                         .pointerInput(Unit) {
                             detectTapGestures { scope.launch { state.close() } }
                         },
@@ -239,23 +381,20 @@ fun AdaptiveDrawerLayout(
                     .width(activeDrawerWidth)
                     .fillMaxHeight()
                     .offset { IntOffset(drawerOffset.roundToInt(), 0) }
-                    .drawerDragHandle(state, drawerWidthPx, scope),
+                    .then(
+                        if (pin > 0f) Modifier
+                        else Modifier.drawerDragHandle(state, drawerWidthPx, scope)
+                    ),
             ) {
-                drawerContent(effectiveMode)
+                CompositionLocalProvider(LocalPinnedDrawerFraction provides state.styleFraction) {
+                    drawerContent(effectiveMode)
+                }
             }
 
-            if ((docked < 1f) && (fraction < 1f)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(EdgeSwipeWidth)
-                        .drawerDragHandle(state, drawerWidthPx, scope),
-                )
-            }
-
-            BackHandler(enabled = (docked < 1f) && state.isOpen) {
+            BackHandler(enabled = !targetPinned && state.isOpen) {
                 scope.launch { state.close() }
             }
+        }
         }
     }
 }

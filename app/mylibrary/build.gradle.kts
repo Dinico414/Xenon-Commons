@@ -12,6 +12,7 @@ version = "3.1.7"
 configure<LibraryExtension> {
     namespace = "com.xenon.mylibrary"
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         minSdk = 29

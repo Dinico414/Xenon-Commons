@@ -2,9 +2,14 @@ package com.xenon.mylibrary
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -33,6 +38,7 @@ fun FlexTopContainer(
     expandedContainerColor: Color = MaterialTheme.colorScheme.surfaceDim,
     collapsedContainerColor: Color = MaterialTheme.colorScheme.surfaceDim,
     headerContent: @Composable (fraction: Float) -> Unit = {},
+    horizontalInsets: PaddingValues = PaddingValues(),
     content: @Composable (paddingValues: PaddingValues) -> Unit,
 ) {
     val localDensity = LocalDensity.current
@@ -71,11 +77,13 @@ fun FlexTopContainer(
                     containerColor = expandedContainerColor,
                     scrolledContainerColor = collapsedContainerColor
                 ),
-                scrollBehavior = scrollBehavior
+                scrollBehavior = scrollBehavior,
+                windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top),
+                modifier = Modifier.padding(horizontalInsets),
             )
 
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(horizontalInsets),
                 color = if (fraction < 1f) expandedContainerColor else collapsedContainerColor
             ) {
                 val currentHeight = collapsedHeight * fraction + expandedHeight * (1f - fraction)

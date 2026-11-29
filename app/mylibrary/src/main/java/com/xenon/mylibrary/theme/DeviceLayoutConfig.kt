@@ -12,7 +12,8 @@ data class DeviceLayoutConfig(
     val isSpannedMode: Boolean,
     val hingeGapDp: Dp,
     val fabOnLeft: Boolean,
-    val toggleFabSide: () -> Unit
+    val toggleFabSide: () -> Unit,
+    val isSpannedLandscape: Boolean = false
 )
 
 val LocalDeviceConfig = compositionLocalOf {
@@ -24,6 +25,7 @@ val LocalDeviceConfig = compositionLocalOf {
         isSpannedMode = false,
         hingeGapDp = 0.dp,
         fabOnLeft = true,
-        toggleFabSide = {}
+        toggleFabSide = {},
+        isSpannedLandscape = false
     )
 }

@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,8 +47,9 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyListState
@@ -1283,14 +1285,12 @@ private fun VerticalSingleToolbarInstance(
     var iconColumnLeftPx by remember { mutableFloatStateOf(0f) }
     var iconColumnRightPx by remember { mutableFloatStateOf(0f) }
 
-    val railBottomInset = WindowInsets.safeDrawing
-        .only(WindowInsetsSides.Bottom)
-        .asPaddingValues()
-        .calculateBottomPadding()
-    val railEndInset = WindowInsets.safeDrawing
-        .only(WindowInsetsSides.End)
-        .asPaddingValues()
-        .calculateEndPadding(LocalLayoutDirection.current)
+    val railSafeInsets = WindowInsets.systemBars
+        .union(WindowInsets.displayCutout)
+        .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
+
+    val railBottomInset = railSafeInsets.asPaddingValues().calculateBottomPadding()
+    val railEndInset = railSafeInsets.asPaddingValues().calculateEndPadding(LocalLayoutDirection.current)
     val contentWindowTopPx = with(density) { contentTopInset.toPx() }
     val railBackdropAlpha by animateFloatAsState(
         targetValue = if (docked && railColumnHeightPx > 0) 1f else 0f,

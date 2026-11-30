@@ -1,4 +1,4 @@
-@file:Suppress("unused")
+@file:Suppress("unused", "KotlinConstantConditions")
 
 package com.xenon.mylibrary.res
 
@@ -8,6 +8,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -35,7 +36,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,11 +46,9 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.KeyboardActions
@@ -73,6 +72,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -82,6 +83,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -94,8 +96,12 @@ import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -266,6 +272,7 @@ fun FloatingToolbarContent(
     railWidth: Dp = 80.dp,
     slot: ToolbarSlot = ToolbarSlot.Both,
     railOnly: Boolean = false,
+    contentTopInset: Dp = NoPadding,
     // Spanned mode parameters
     isSpannedMode: Boolean = false,
     fabOnLeftInSpannedMode: Boolean = true,
@@ -310,7 +317,6 @@ fun FloatingToolbarContent(
         if (useRail && sawSheet) cachedFabOverride else fabOverride
 
     val horizontalOwnsContent = !useRail && contentOverride != null
-    val isSheetActive = horizontalOwnsContent
 
     val contentSpansBothPanels =
         com.xenon.mylibrary.LocalContentSpansBothPanels.current
@@ -428,7 +434,7 @@ fun FloatingToolbarContent(
             addModeContentOverride = railAddModeContent,
             defaultContent = defaultContent,
             contentOverride = null,
-            isSheetActive = isSheetActive,
+            isSheetActive = horizontalOwnsContent,
             defaultColor = defaultColor,
             isSelectedColor = isSelectedColor,
             isAddModeColor = isAddModeColor,
@@ -436,6 +442,7 @@ fun FloatingToolbarContent(
             dockedWidth = railWidth,
             showSearchBarInBottomBar = drawBottomSearch,
             railOwnsFab = true,
+            contentTopInset = contentTopInset,
         )
     } else if (useRailForBottomSlot) {
         VerticalSingleToolbarInstance(
@@ -465,7 +472,7 @@ fun FloatingToolbarContent(
             showSearchBarInBottomBar = true,
             railOwnsFab = true,
             showRail = false,
-            isSheetActive = isSheetActive,
+            isSheetActive = horizontalOwnsContent,
         )
     } else {
         SingleToolbarInstance(
@@ -558,10 +565,9 @@ private fun SingleToolbarInstance(
         startPadding + internalStartPadding + iconSize + internalEndPadding + spaceBetweenToolbarAndFab + fabSize + endPadding
 
     val maxTextFieldWidth = (screenWidthDp - totalSubtractionInDp).coerceIn(0.dp, 280.dp)
-    val hostedAsSheetBar = anchoredToRailHost
-    var toolbarVisibleState by rememberSaveable { mutableStateOf(!hostedAsSheetBar) }
+    var toolbarVisibleState by rememberSaveable { mutableStateOf(!anchoredToRailHost) }
 
-    if (hostedAsSheetBar) {
+    if (anchoredToRailHost) {
         LaunchedEffect(sheetOpen) {
             toolbarVisibleState = sheetOpen
         }
@@ -580,9 +586,9 @@ private fun SingleToolbarInstance(
         allowToolbarScrollBehavior,
         isSelectionActive,
         isAddModeActive,
-        hostedAsSheetBar
+        anchoredToRailHost
     ) {
-        if (hostedAsSheetBar) return@LaunchedEffect
+        if (anchoredToRailHost) return@LaunchedEffect
         if (isSearchActive || !allowToolbarScrollBehavior || isSelectionActive || isAddModeActive) {
             toolbarVisibleState = true
         } else {
@@ -614,8 +620,8 @@ private fun SingleToolbarInstance(
         }
     }
 
-    LaunchedEffect(lazyListState, allowToolbarScrollBehavior, isSearchActive, hostedAsSheetBar) {
-        if (hostedAsSheetBar) return@LaunchedEffect
+    LaunchedEffect(lazyListState, allowToolbarScrollBehavior, isSearchActive, anchoredToRailHost) {
+        if (anchoredToRailHost) return@LaunchedEffect
         if (!isSearchActive && allowToolbarScrollBehavior) {
             snapshotFlow { lazyListState.isScrollInProgress }.debounce(2000L.milliseconds)
                 .collect { isScrolling ->
@@ -970,6 +976,7 @@ private fun VerticalSingleToolbarInstance(
     railOwnsFab: Boolean = false,
     showRail: Boolean = true,
     isSheetActive: Boolean = false,
+    contentTopInset: Dp = NoPadding,
 ) {
     val isSelectionActive = selectedNoteIds.isNotEmpty()
     val isTextEditorActive = contentOverride != null
@@ -1171,17 +1178,16 @@ private fun VerticalSingleToolbarInstance(
                     val currentShadowAlpha = if (isPressed || isHovered) interactiveShadowAlpha else baseShadowAlpha
                     val currentShadowColor = colorScheme.scrim.copy(alpha = currentShadowAlpha)
                     val currentYOffsetPx = with(density) { (SmallestSpacing * shadowScale).toPx() }
-                    val fabDiameterDp = fabDiameter
                     val shadowMarginDp = SmallMediumSpacing
 
                     Canvas(
-                        modifier = Modifier.size(fabDiameterDp + shadowMarginDp * 2)
+                        modifier = Modifier.size(fabDiameter + shadowMarginDp * 2)
                     ) {
-                        val fabDiameterPx = with(density) { fabDiameterDp.toPx() }
+                        val fabDiameterPx = with(density) { fabDiameter.toPx() }
                         val insetPx = (size.minDimension - fabDiameterPx) / 2f
 
                         val outline = fabShape.createOutline(
-                            size = androidx.compose.ui.geometry.Size(fabDiameterPx, fabDiameterPx),
+                            size = Size(fabDiameterPx, fabDiameterPx),
                             layoutDirection = layoutDirection,
                             density = density,
                         )
@@ -1269,6 +1275,29 @@ private fun VerticalSingleToolbarInstance(
         label = "verticalIconsAlpha"
     )
 
+    var railColumnHeightPx by remember { mutableIntStateOf(0) }
+    var railBoxTopPx by remember { mutableFloatStateOf(0f) }
+    var railBoxLeftPx by remember { mutableFloatStateOf(0f) }
+    var iconColumnTopPx by remember { mutableFloatStateOf(0f) }
+    var iconColumnBottomPx by remember { mutableFloatStateOf(0f) }
+    var iconColumnLeftPx by remember { mutableFloatStateOf(0f) }
+    var iconColumnRightPx by remember { mutableFloatStateOf(0f) }
+
+    val railBottomInset = WindowInsets.safeDrawing
+        .only(WindowInsetsSides.Bottom)
+        .asPaddingValues()
+        .calculateBottomPadding()
+    val railEndInset = WindowInsets.safeDrawing
+        .only(WindowInsetsSides.End)
+        .asPaddingValues()
+        .calculateEndPadding(LocalLayoutDirection.current)
+    val contentWindowTopPx = with(density) { contentTopInset.toPx() }
+    val railBackdropAlpha by animateFloatAsState(
+        targetValue = if (docked && railColumnHeightPx > 0) 1f else 0f,
+        animationSpec = tween(durationMillis = 300, easing = EaseInOut),
+        label = "railBackdropAlpha"
+    )
+
     Box(modifier = Modifier.fillMaxSize()) {
         if (showRail) Box(
             modifier = Modifier
@@ -1276,26 +1305,66 @@ private fun VerticalSingleToolbarInstance(
                 .then(
                     if (docked) {
                         Modifier
-                            .width(dockedWidth)
+                            .width(dockedWidth + railEndInset)
                             .fillMaxHeight()
-                            .windowInsetsPadding(
-                                WindowInsets.systemBars
-                                    .union(WindowInsets.displayCutout)
-                                    .only(WindowInsetsSides.Vertical)
-                            )
+                            .onGloballyPositioned { coords ->
+                                val pos = coords.positionInRoot()
+                                railBoxTopPx = pos.y
+                                railBoxLeftPx = pos.x
+                            }
                     } else {
                         Modifier
                             .padding(end = LargestPadding)
                             .offset(x = animatedToolbarOffset)
                     }
-                ),
+                )
+                .drawBehind {
+                    if (docked && railColumnHeightPx > 0 && railBackdropAlpha > 0f) {
+                        val bottom = size.height
+                        val contentTop = contentWindowTopPx.coerceIn(0f, bottom)
+                        val columnTop =
+                            bottom - (railColumnHeightPx - railBottomInset.toPx())
+                        @Suppress("UNUSED_VARIABLE")
+                        val solidTop =
+                            (columnTop - 16.dp.toPx()).coerceIn(contentTop, bottom)
+                        val opaque = animatedToolbarColor.copy(
+                            alpha = animatedToolbarColor.alpha * railBackdropAlpha
+                        )
+
+                        if (bottom <= contentTop) return@drawBehind
+
+                        val railWidthPx = dockedWidth.toPx()
+
+                        val topRadius = minOf(railWidthPx / 2f, size.width / 2f)
+                        val containerTop = 0f
+
+                        val container = Path().apply {
+                            moveTo(0f, bottom)
+                            lineTo(0f, containerTop + topRadius)
+                            quadraticTo(
+                                x1 = 0f,
+                                y1 = containerTop,
+                                x2 = topRadius,
+                                y2 = containerTop,
+                            )
+                            lineTo(size.width, containerTop)
+                            lineTo(size.width, bottom)
+                            close()
+                        }
+                        drawPath(path = container, color = opaque)
+                    }
+                },
             contentAlignment = Alignment.Center
         ) {
             val verticalContent = @Composable {
-                Crossfade(
-                    targetState = Triple(isSelectionActive, isAddModeActive, isTextEditorActive),
-                    label = "vertical-toolbar-crossfade"
-                ) { (selectionActive, addModeActive, textEditorActive) ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(MediumSpacer)
+                ) {
+                    Crossfade(
+                        targetState = Triple(isSelectionActive, isAddModeActive, isTextEditorActive),
+                        label = "vertical-toolbar-crossfade"
+                    ) { (selectionActive, addModeActive, textEditorActive) ->
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(MediumSpacer)
@@ -1340,22 +1409,38 @@ private fun VerticalSingleToolbarInstance(
                                 ) {
                                     defaultContent?.invoke(iconsAlphaDuration, true)
                                 }
-                                fabContent()
                             }
                         }
                     }
+                    }
+                    fabContent()
                 }
             }
 
             if (docked) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .padding(bottom = MediumLargePadding),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Bottom
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.BottomCenter,
                 ) {
-                    verticalContent()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                bottom = MediumLargePadding + railBottomInset,
+                                end = railEndInset,
+                            )
+                            .onSizeChanged { railColumnHeightPx = it.height }
+                            .onGloballyPositioned { coords ->
+                                val pos = coords.positionInRoot()
+                                iconColumnTopPx = pos.y
+                                iconColumnBottomPx = pos.y + coords.size.height
+                                iconColumnLeftPx = pos.x
+                                iconColumnRightPx = pos.x + coords.size.width
+                            },
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        verticalContent()
+                    }
                 }
             } else {
                 VerticalFloatingToolbar(

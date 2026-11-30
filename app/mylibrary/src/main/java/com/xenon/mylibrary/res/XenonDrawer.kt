@@ -49,7 +49,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.graphics.Color
@@ -66,12 +65,12 @@ import com.xenon.mylibrary.values.ExtraBigCornerRadius
 import com.xenon.mylibrary.values.ExtraLargePadding
 import com.xenon.mylibrary.values.LargeIconSize
 import com.xenon.mylibrary.values.LargerPadding
-import com.xenon.mylibrary.values.MediumElevation
 import com.xenon.mylibrary.values.MediumLargeCornerRadius
 import com.xenon.mylibrary.values.MediumLargeIconSize
 import com.xenon.mylibrary.values.NoCornerRadius
 import com.xenon.mylibrary.values.NoElevation
 import com.xenon.mylibrary.values.NoPadding
+import com.xenon.mylibrary.values.SmallerElevation
 import com.xenon.mylibrary.values.SmallerSmallStroke
 import com.xenon.mylibrary.values.SmallestStroke
 
@@ -122,11 +121,14 @@ fun XenonDrawer(
     val cardFraction = if (floating) 1f - LocalPinnedDrawerFraction.current else 0f
 
     val floatingStartPadding =
-        if (safeDrawingInsets.calculateStartPadding(layoutDirection) > NoPadding) NoPadding else LargerPadding
+        if (safeDrawingInsets.calculateStartPadding(layoutDirection) > NoPadding) NoPadding
+        else LargerPadding
     val floatingTopPadding =
-        if (safeDrawingInsets.calculateTopPadding() > NoPadding) NoPadding else LargerPadding
+        if (safeDrawingInsets.calculateTopPadding() > NoPadding) NoPadding
+        else LargerPadding
     val floatingBottomPadding =
-        if (safeDrawingInsets.calculateBottomPadding() > NoPadding) NoPadding else LargerPadding
+        if (safeDrawingInsets.calculateBottomPadding() > NoPadding) NoPadding
+        else LargerPadding
 
     val startPadding = androidx.compose.ui.unit.lerp(NoPadding, floatingStartPadding, cardFraction)
     val topPadding = androidx.compose.ui.unit.lerp(NoPadding, floatingTopPadding, cardFraction)
@@ -149,7 +151,7 @@ fun XenonDrawer(
     )
     val animatedElevation = androidx.compose.ui.unit.lerp(
         NoElevation,
-        MediumElevation,
+        SmallerElevation,
         cardFraction
     )
     val animatedTailSpacer = androidx.compose.ui.unit.lerp(
@@ -157,6 +159,8 @@ fun XenonDrawer(
         ExtraLargePadding,
         cardFraction
     )
+
+
 
     val targetWidth = if (collapsable && isCollapsed) 80.dp else 360.dp
     val animatedWidth by animateDpAsState(
@@ -176,7 +180,9 @@ fun XenonDrawer(
             modifier = Modifier
                 .focusTarget()
                 .fillMaxSize()
-                .background(safeAreaBleedColor)
+                .then(
+                    if (cardFraction < 1f) Modifier.background(safeAreaBleedColor) else Modifier
+                )
         ) {
         Box(
             modifier = Modifier
@@ -191,7 +197,6 @@ fun XenonDrawer(
                     )
                 )
                 .padding(start = startPadding, top = topPadding, bottom = bottomPadding)
-
                 .shadow(
                     elevation = animatedElevation,
                     shape = RoundedCornerShape(
@@ -200,15 +205,6 @@ fun XenonDrawer(
                         topEnd = animatedEndCornerRadius,
                         bottomEnd = animatedEndCornerRadius
                     ),
-                    clip = false,
-                )
-                .clip(
-                    RoundedCornerShape(
-                        topStart = animatedCornerRadius,
-                        bottomStart = animatedCornerRadius,
-                        topEnd = animatedEndCornerRadius,
-                        bottomEnd = animatedEndCornerRadius
-                    )
                 )
                 .background(animatedContainerColor)
         ) {

@@ -132,6 +132,38 @@ class AdaptiveDrawerState internal constructor(
     val isImplemented: Boolean get() = isPinned
     val isOverlay: Boolean get() = (currentMode == DrawerMode.Overlay) && isOpen
 
+    var isSuspendedForSheet: Boolean by mutableStateOf(false)
+        internal set
+    val isPinnedIgnoringSuspension: Boolean
+        get() = currentMode == DrawerMode.Pinned && pinAnchor.value >= HalfOpenFraction
+
+    val suspensionFraction: Float get() = suspendAnchor.value
+
+    private val suspendAnchor = Animatable(0f)
+
+
+    suspend fun suspendForSheet() {
+        if (isSuspendedForSheet) return
+        isSuspendedForSheet = true
+        if (currentMode == DrawerMode.Pinned) {
+            coroutineScope {
+                launch { anchor.animateTo(0f, DrawerSpring) }
+                launch { suspendAnchor.animateTo(1f, DrawerSpring) }
+            }
+        }
+    }
+    suspend fun restoreFromSheet() {
+        if (!isSuspendedForSheet) return
+        isSuspendedForSheet = false
+        if (currentMode == DrawerMode.Pinned) {
+            coroutineScope {
+                launch { anchor.animateTo(1f, DrawerSpring) }
+                launch { pinAnchor.animateTo(1f, DrawerSpring) }
+                launch { suspendAnchor.animateTo(0f, DrawerSpring) }
+            }
+        }
+    }
+
     suspend fun openOverlay() {
         currentMode = DrawerMode.Overlay
         styleAnchor.snapTo(0f)
@@ -155,14 +187,15 @@ class AdaptiveDrawerState internal constructor(
         if (isLockedPinned) return
         val leavingPinned = currentMode == DrawerMode.Pinned
 
-        currentMode = DrawerMode.Overlay
         if (leavingPinned) {
             coroutineScope {
                 launch { pinAnchor.animateTo(0f, DrawerSpring) }
                 launch { anchor.animateTo(0f, DrawerSpring) }
             }
+            currentMode = DrawerMode.Overlay
             styleAnchor.snapTo(0f)
         } else {
+            currentMode = DrawerMode.Overlay
             animateBoth(reveal = 0f, pin = 0f)
             styleAnchor.snapTo(0f)
         }
@@ -173,11 +206,16 @@ class AdaptiveDrawerState internal constructor(
     }
 
     suspend fun showOverlay() {
-        currentMode = DrawerMode.Overlay
-        if (isOpen) {
+        if (isOpen && currentMode == DrawerMode.Pinned) {
             animateBoth(reveal = 1f, pin = 0f)
+            currentMode = DrawerMode.Overlay
         } else {
-            openOverlay()
+            currentMode = DrawerMode.Overlay
+            if (isOpen) {
+                animateBoth(reveal = 1f, pin = 0f)
+            } else {
+                openOverlay()
+            }
         }
     }
     internal suspend fun snapPinned() {
@@ -250,6 +288,7 @@ fun AdaptiveDrawerLayout(
     spannedHingeGap: Dp? = null,
     scrimColor: Color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f),
     blurBehindOverlay: Boolean = true,
+    drawerHazeEnabled: Boolean = true,
     bottomBar: (@Composable () -> Unit)? = null,
     drawerContent: @Composable (mode: DrawerMode) -> Unit,
     content: @Composable () -> Unit,
@@ -295,17 +334,19 @@ fun AdaptiveDrawerLayout(
             else -> state.pinFraction
         }
 
-        val activeDrawerWidth = lerp(drawerWidth, pinnedDrawerWidth, pin)
-        val activeContentInset = lerp(0.dp, pinnedContentInset, pin)
+        val effectivePin = pin * (1f - state.suspensionFraction)
+
+        val activeDrawerWidth = lerp(drawerWidth, pinnedDrawerWidth, effectivePin)
+        val activeContentInset = lerp(0.dp, pinnedContentInset, effectivePin)
         val drawerWidthPx = with(LocalDensity.current) { activeDrawerWidth.toPx() }
 
         val drawerOffset = -(1f - reveal) * drawerWidthPx
 
         val easedReveal = EaseOut.transform(reveal.coerceIn(0f, 1f))
-        val scrimAlpha = if (pin > 0f) 0f else easedReveal
+        val scrimAlpha = if (effectivePin > 0f) 0f else easedReveal
 
         val hazeState = remember { HazeState() }
-        val blurActive = blurBehindOverlay && scrimAlpha > 0f
+        val blurActive = drawerHazeEnabled && blurBehindOverlay && scrimAlpha > 0f
 
         val bottomBarClearance = remember { BottomBarClearance() }
 
@@ -386,7 +427,7 @@ fun AdaptiveDrawerLayout(
                     .fillMaxHeight()
                     .offset { IntOffset(drawerOffset.roundToInt(), 0) }
                     .then(
-                        if (pin > 0f) Modifier
+                        if (effectivePin > 0f) Modifier
                         else Modifier.drawerDragHandle(state, drawerWidthPx, scope)
                     ),
             ) {

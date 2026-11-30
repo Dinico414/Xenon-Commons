@@ -12,23 +12,17 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Menu
@@ -130,6 +124,7 @@ fun ActivityScreen(
     spannedToolbar: (@Composable () -> Unit)? = null,
     useVerticalToolbar: Boolean? = null,
     railWidth: Dp = 72.dp,
+    drawerHazeEnabled: Boolean = true,
     content: @Composable (PaddingValues) -> Unit,
     dialogs: @Composable () -> Unit = {},
 ) {
@@ -236,8 +231,6 @@ fun ActivityScreen(
             else -> null
         }
 
-        val hideMenuIconForLockedDrawer = isDrawerLockedOpen
-
         val navigationIconSlot = @Composable {
             if (!isDrawerLockedOpen || hasNavigationIconExtraContent) {
                 val interactionSource = remember { MutableInteractionSource() }
@@ -289,7 +282,7 @@ fun ActivityScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(navigationIconSpacing),
                             ) {
-                                if (!hideMenuIconForLockedDrawer) {
+                                if (!isDrawerLockedOpen) {
                                     if (navigationIcon != null) {
                                         navigationIcon()
                                     } else if (hasDrawerToggle) {
@@ -315,7 +308,6 @@ fun ActivityScreen(
         }
 
         val screenFor: @Composable (wide: Boolean, pinnedFraction: Float) -> Unit = { wide, pinnedFraction ->
-            val contentIsLarge = isLargeScreenLayout && wide
             val contentLeftInset = 1f - pinnedFraction
             val barEndInset = if (effectiveRightSliver != null) {
                 effectiveRightSliverWidth + safeEndInset
@@ -445,6 +437,7 @@ fun ActivityScreen(
                     bottomBar = hostedBottomBar,
                     overlayContent = overlayContent,
                     isOverlayDisabled = isOverlayDisabled || sheetOpen,
+                    drawerHazeEnabled = drawerHazeEnabled,
                     drawerContent = drawerContent,
                     content = { screenFor(contentIsWide, drawerState.pinFraction) },
                 )
@@ -523,13 +516,7 @@ private fun SharedScreenContent(
             Box(
                 modifier = Modifier
                     .width(rightSliverWidth + safeEnd)
-                    .fillMaxHeight()
-                    .padding(end = safeEnd)
-                    .windowInsetsPadding(
-                        WindowInsets.systemBars
-                            .union(WindowInsets.displayCutout)
-                            .only(WindowInsetsSides.Vertical)
-                    ),
+                    .fillMaxHeight(),
                 contentAlignment = Alignment.Center,
             ) {
                 rightSliverContent()

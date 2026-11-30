@@ -36,8 +36,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -124,9 +124,14 @@ fun XenonDropDown(
 
     if (expandedState.currentState || expandedState.targetState) {
         val density = LocalDensity.current
-        val configuration = LocalConfiguration.current
-        val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
-        val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
+        // `LocalWindowInfo.current.containerSize` rather than `LocalConfiguration.screenWidthDp`:
+        // the configuration reports the *display* in dp, which is the wrong frame of reference in
+        // multi-window, split-screen and freeform. The menu is clamped against this box, so using
+        // the display size could place it outside the app's own window. The window size is already
+        // in pixels, so no density conversion is needed here.
+        val windowSize = LocalWindowInfo.current.containerSize
+        val screenWidthPx = windowSize.width.toFloat()
+        val screenHeightPx = windowSize.height.toFloat()
         val marginPx = with(density) { LargestPadding.toPx() }
 
         val actualAnchor = anchorPos ?: parentPos

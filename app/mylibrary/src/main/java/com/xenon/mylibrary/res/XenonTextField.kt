@@ -7,29 +7,34 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.VisualTransformation
 import com.xenon.mylibrary.theme.QuicksandTitleVariable
 import com.xenon.mylibrary.values.BigCornerRadius
 import com.xenon.mylibrary.values.ExtraBiggerSpacing
@@ -48,7 +53,6 @@ fun XenonTextField(
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
     isError: Boolean = false,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     singleLine: Boolean = true,
@@ -62,6 +66,21 @@ fun XenonTextField(
     mainContextFont: FontFamily = QuicksandTitleVariable,
     subContextFont: FontFamily? = null,
 ) {
+    val state = remember { TextFieldState(value) }
+
+    LaunchedEffect(value) {
+        if (state.text.toString() != value) {
+            state.setTextAndPlaceCursorAtEnd(value)
+        }
+    }
+
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collect { text ->
+            if (text != value) currentOnValueChange(text)
+        }
+    }
+
     @Suppress("NAME_SHADOWING")
     val internalInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
 
@@ -100,8 +119,6 @@ fun XenonTextField(
         )
     }
 
-    val cursorActualColor: Color = colors.cursorColor(isError)
-
     val decoratedPlaceholder: @Composable (() -> Unit)? = if (placeholder != null) {
         {
             val placeholderStyle = LocalTextStyle.current
@@ -113,53 +130,49 @@ fun XenonTextField(
         }
     } else null
 
+    val lineLimits = if (singleLine) {
+        TextFieldLineLimits.SingleLine
+    } else {
+        TextFieldLineLimits.MultiLine(minHeightInLines = minLines, maxHeightInLines = maxLines)
+    }
+
+    val keyboardActionHandler = KeyboardActionHandler { performDefaultAction ->
+        val imeAction = keyboardOptions.imeAction
+        val handled = when (imeAction) {
+            androidx.compose.ui.text.input.ImeAction.Done -> keyboardActions.onDone
+            androidx.compose.ui.text.input.ImeAction.Go -> keyboardActions.onGo
+            androidx.compose.ui.text.input.ImeAction.Next -> keyboardActions.onNext
+            androidx.compose.ui.text.input.ImeAction.Previous -> keyboardActions.onPrevious
+            androidx.compose.ui.text.input.ImeAction.Search -> keyboardActions.onSearch
+            androidx.compose.ui.text.input.ImeAction.Send -> keyboardActions.onSend
+            else -> null
+        }
+
+        val scope = object : androidx.compose.foundation.text.KeyboardActionScope {
+            override fun defaultKeyboardAction(imeAction: androidx.compose.ui.text.input.ImeAction) =
+                performDefaultAction()
+        }
+        if (handled != null) scope.handled() else performDefaultAction()
+    }
+
     CompositionLocalProvider(LocalTextSelectionColors provides currentSelectionColors) {
-        BasicTextField(
-            value = value,
+        OutlinedTextField(
+            state = state,
             modifier = finalModifier,
-            onValueChange = onValueChange,
             enabled = enabled,
             readOnly = readOnly,
             textStyle = mergedTextStyle,
-            cursorBrush = SolidColor(cursorActualColor),
-            visualTransformation = visualTransformation,
+            placeholder = decoratedPlaceholder,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            isError = isError,
             keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions,
+            onKeyboardAction = keyboardActionHandler,
+            lineLimits = lineLimits,
             interactionSource = internalInteractionSource,
-            singleLine = singleLine,
-            maxLines = maxLines,
-            minLines = minLines,
-            decorationBox = @Composable { innerTextField ->
-                OutlinedTextFieldDefaults.DecorationBox(
-                    value = value,
-                    visualTransformation = visualTransformation,
-                    innerTextField = innerTextField,
-                    placeholder = decoratedPlaceholder,
-                    label = null,
-                    leadingIcon = leadingIcon,
-                    trailingIcon = trailingIcon,
-                    prefix = null,
-                    suffix = null,
-                    supportingText = null,
-                    singleLine = singleLine,
-                    enabled = enabled,
-                    isError = isError,
-                    contentPadding = PaddingValues(horizontal = LargestPadding, vertical = LargeMediumPadding),
-                    interactionSource = internalInteractionSource,
-                    colors = colors,
-                    container = {
-                        OutlinedTextFieldDefaults.Container(
-                            enabled = enabled,
-                            isError = isError,
-                            interactionSource = internalInteractionSource,
-                            colors = colors,
-                            shape = shape,
-                            focusedBorderThickness = OutlinedTextFieldDefaults.FocusedBorderThickness,
-                            unfocusedBorderThickness = OutlinedTextFieldDefaults.UnfocusedBorderThickness
-                        )
-                    }
-                )
-            }
+            shape = shape,
+            colors = colors,
+            contentPadding = PaddingValues(horizontal = LargestPadding, vertical = LargeMediumPadding),
         )
     }
 }

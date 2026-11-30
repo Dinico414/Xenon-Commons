@@ -289,11 +289,11 @@ private fun XenonDrawerFloatingPreview() {
     }
 }
 
-@Preview(name = "Drawer · implemented", widthDp = PreviewSizes.CompactWidth, heightDp = PreviewSizes.CompactHeight)
+@Preview(name = "Drawer · pinned", widthDp = PreviewSizes.CompactWidth, heightDp = PreviewSizes.CompactHeight)
 @Composable
 private fun XenonDrawerPlainPreview() {
     PreviewScaffold(darkTheme = true) {
-        PreviewDrawerContent(mode = DrawerMode.Implemented)
+        PreviewDrawerContent(mode = DrawerMode.Pinned)
     }
 }
 
@@ -301,7 +301,7 @@ private fun XenonDrawerPlainPreview() {
 @Composable
 private fun XenonDrawerRailPreview() {
     PreviewScaffold {
-        PreviewDrawerContent(mode = DrawerMode.Implemented, collapsable = true, isCollapsed = true)
+        PreviewDrawerContent(mode = DrawerMode.Pinned, collapsable = true, isCollapsed = true)
     }
 }
 
@@ -321,7 +321,7 @@ private fun ScreenPhoneDrawerOpenPreview() {
     }
 }
 
-@Preview(name = "Screen · foldable · drawer implemented", widthDp = PreviewSizes.UnfoldedWidth, heightDp = PreviewSizes.UnfoldedHeight)
+@Preview(name = "Screen · foldable · drawer pinned", widthDp = PreviewSizes.UnfoldedWidth, heightDp = PreviewSizes.UnfoldedHeight)
 @Composable
 private fun ScreenFoldableDockedPreview() {
     PreviewScaffold {
@@ -339,14 +339,14 @@ private fun ScreenSurfaceDuoSpannedPreview() {
             expandedHeight = 160.dp,
             isSpannedMode = true,
             spannedHingeGap = 30.dp,
-            drawerState = rememberAdaptiveDrawerState(initialMode = DrawerMode.Implemented, initiallyOpen = true),
+            drawerState = rememberAdaptiveDrawerState(initialMode = DrawerMode.Pinned, initiallyOpen = true),
             drawerContent = { mode -> PreviewDrawerContent(mode = mode) },
             content = { PreviewListContent() },
         )
     }
 }
 
-@Preview(name = "Screen · tablet · drawer implemented", widthDp = PreviewSizes.TabletWidth, heightDp = PreviewSizes.TabletHeight)
+@Preview(name = "Screen · tablet · drawer pinned", widthDp = PreviewSizes.TabletWidth, heightDp = PreviewSizes.TabletHeight)
 @Composable
 private fun ScreenTabletDockedPreview() {
     PreviewScaffold(darkTheme = true) {

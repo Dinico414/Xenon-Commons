@@ -231,9 +231,9 @@ internal fun PreviewVerticalFloatingBar(
 
 @Composable
 internal fun PreviewDrawerContent(
-    mode: DrawerMode = DrawerMode.Implemented,
+    mode: DrawerMode = DrawerMode.Pinned,
     floating: Boolean = mode == DrawerMode.Overlay,
-    isLargeScreenLayout: Boolean = mode == DrawerMode.Implemented,
+    isLargeScreenLayout: Boolean = mode == DrawerMode.Pinned,
     collapsable: Boolean = false,
     isCollapsed: Boolean = false,
 ) {

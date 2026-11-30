@@ -4,6 +4,7 @@ package com.xenon.mylibrary
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -300,7 +301,8 @@ fun AdaptiveDrawerLayout(
 
         val drawerOffset = -(1f - reveal) * drawerWidthPx
 
-        val scrimAlpha = if (pin > 0f) 0f else reveal
+        val easedReveal = EaseOut.transform(reveal.coerceIn(0f, 1f))
+        val scrimAlpha = if (pin > 0f) 0f else easedReveal
 
         val hazeState = remember { HazeState() }
         val blurActive = blurBehindOverlay && scrimAlpha > 0f
@@ -364,7 +366,9 @@ fun AdaptiveDrawerLayout(
                                 Modifier.hazeEffect(
                                     state = hazeState,
                                     style = HazeMaterials.ultraThin(),
-                                )
+                                ) {
+                                    alpha = scrimAlpha.coerceIn(0f, 1f)
+                                }
                             } else {
                                 Modifier
                             }

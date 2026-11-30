@@ -263,6 +263,7 @@ fun FloatingToolbarContent(
     isAddModeColor: Color = colorScheme.secondaryContainer,
     contentStartInset: Dp = NoPadding,
     useVerticalToolbar: Boolean = false,
+    railWidth: Dp = 80.dp,
     slot: ToolbarSlot = ToolbarSlot.Both,
     railOnly: Boolean = false,
     // Spanned mode parameters
@@ -432,7 +433,7 @@ fun FloatingToolbarContent(
             isSelectedColor = isSelectedColor,
             isAddModeColor = isAddModeColor,
             docked = true,
-            dockedWidth = 80.dp,
+            dockedWidth = railWidth,
             showSearchBarInBottomBar = drawBottomSearch,
             railOwnsFab = true,
         )
@@ -460,7 +461,7 @@ fun FloatingToolbarContent(
             isSelectedColor = isSelectedColor,
             isAddModeColor = isAddModeColor,
             docked = true,
-            dockedWidth = 80.dp,
+            dockedWidth = railWidth,
             showSearchBarInBottomBar = true,
             railOwnsFab = true,
             showRail = false,
@@ -1394,6 +1395,7 @@ private fun VerticalSingleToolbarInstance(
                     contentPadding = FloatingToolbarDefaults.ContentPadding,
                     modifier = Modifier
                         .height(toolbarHeight)
+                        .padding(start = ToolBarHeight / 2)
                         .then(
                             if (docked) {
                                 Modifier

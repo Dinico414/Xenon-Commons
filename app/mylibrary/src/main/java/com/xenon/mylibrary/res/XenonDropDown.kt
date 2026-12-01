@@ -55,11 +55,11 @@ import com.xenon.mylibrary.values.NoSpacing
 import com.xenon.mylibrary.values.SmallElevation
 import com.xenon.mylibrary.values.SmallPadding
 import com.xenon.mylibrary.values.SmallSpacing
+import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import kotlin.math.roundToInt
 
 private const val ExpandedScaleTarget = 1f
@@ -91,7 +91,6 @@ data class MenuItem(
     val containerColor: Color? = null,
 )
 
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun XenonDropDown(
     expanded: Boolean,
@@ -109,7 +108,7 @@ fun XenonDropDown(
     maxLines: Int = 1,
     mainContextFont: FontFamily = QuicksandTitleVariable,
     containerColor: Color = colorScheme.surfaceContainer,
-    hazeStyle: HazeStyle? = null,
+    hazeStyle: HazeBlurStyle? = null,
 ) {
     val expandedState = remember { MutableTransitionState(false) }
     expandedState.targetState = expanded
@@ -215,9 +214,12 @@ fun XenonDropDown(
                     .background(containerColor)
                     .then(
                         if (hazeState != null) {
-                            Modifier.hazeEffect(
-                                state = hazeState,
-                                style = hazeStyle ?: HazeMaterials.ultraThin()
+                            // The dropdown renders in a separate Popup window, so the state's
+                            // sources live in the window behind. Backdrop only samples this
+                            // window, so Sources is the correct input here.
+                            Modifier.hazeBlur(
+                                input = HazeInput.Sources(hazeState),
+                                style = hazeStyle ?: HazeMaterials.ultraThin(),
                             )
                         } else Modifier
                     )

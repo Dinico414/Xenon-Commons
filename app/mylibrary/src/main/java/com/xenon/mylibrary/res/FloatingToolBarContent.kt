@@ -129,10 +129,10 @@ import com.xenon.mylibrary.values.SmallMediumSpacing
 import com.xenon.mylibrary.values.SmallerElevation
 import com.xenon.mylibrary.values.SmallestSpacing
 import com.xenon.mylibrary.values.ToolBarHeight
+import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
@@ -147,7 +147,6 @@ data class ScrollState(
     val canScrollForward: Boolean,
 )
 
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun SpannedModeFAB(
     modifier: Modifier = Modifier,
@@ -232,7 +231,10 @@ fun SpannedModeFAB(
                 .size(fabSize)
                 .clip(fabShape)
                 .then(if (!isSheetOpen) Modifier.background(colorScheme.primary) else Modifier)
-                .hazeEffect(state = hazeState, style = HazeMaterials.ultraThin(hazeThinColor))
+                .hazeBlur(
+                    input = HazeInput.Sources(hazeState),
+                    style = HazeMaterials.ultraThin(hazeThinColor),
+                )
         ) {
             Icon(
                 imageVector = Icons.Rounded.SwapHoriz,
@@ -507,10 +509,7 @@ fun FloatingToolbarContent(
 }
 
 @SuppressLint("ConfigurationScreenWidthHeight", "UseOfNonLambdaOffsetOverload")
-@OptIn(
-    FlowPreview::class,
-    ExperimentalHazeMaterialsApi::class
-)
+@OptIn(FlowPreview::class)
 @Composable
 private fun SingleToolbarInstance(
     hazeState: HazeState,
@@ -810,7 +809,10 @@ private fun SingleToolbarInstance(
                                 modifier = Modifier
                                     .clip(FloatingActionButtonDefaults.shape)
                                     .background(colorScheme.primary)
-                                    .hazeEffect(state = hazeState, style = HazeMaterials.ultraThin(hazeThinColor))
+                                    .hazeBlur(
+                                        input = HazeInput.Sources(hazeState),
+                                        style = HazeMaterials.ultraThin(hazeThinColor),
+                                    )
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Add,
@@ -945,10 +947,7 @@ fun VerticalFloatingToolbarContent(
 }
 
 @SuppressLint("ConfigurationScreenWidthHeight", "UseOfNonLambdaOffsetOverload")
-@OptIn(
-    FlowPreview::class,
-    ExperimentalHazeMaterialsApi::class
-)
+@OptIn(FlowPreview::class)
 @Composable
 private fun VerticalSingleToolbarInstance(
     hazeState: HazeState,
@@ -1253,9 +1252,9 @@ private fun VerticalSingleToolbarInstance(
                                 if (docked) {
                                     Modifier
                                 } else {
-                                    Modifier.hazeEffect(
-                                        state = hazeState,
-                                        style = HazeMaterials.ultraThin(hazeThinColor)
+                                    Modifier.hazeBlur(
+                                        input = HazeInput.Sources(hazeState),
+                                        style = HazeMaterials.ultraThin(hazeThinColor),
                                     )
                                 }
                             )
@@ -1447,7 +1446,10 @@ private fun VerticalSingleToolbarInstance(
                     expanded = true,
                     colors = FloatingToolbarDefaults.standardFloatingToolbarColors(animatedToolbarColor),
                     contentPadding = FloatingToolbarDefaults.ContentPadding,
-                    modifier = Modifier.hazeEffect(state = hazeState, style = HazeMaterials.ultraThin())
+                    modifier = Modifier.hazeBlur(
+                        input = HazeInput.Sources(hazeState),
+                        style = HazeMaterials.ultraThin(),
+                    )
                 ) {
                     verticalContent()
                 }
@@ -1485,7 +1487,10 @@ private fun VerticalSingleToolbarInstance(
                             if (docked) {
                                 Modifier
                             } else {
-                                Modifier.hazeEffect(state = hazeState, style = HazeMaterials.ultraThin())
+                                Modifier.hazeBlur(
+                                    input = HazeInput.Sources(hazeState),
+                                    style = HazeMaterials.ultraThin(),
+                                )
                             }
                         )
                 ) {

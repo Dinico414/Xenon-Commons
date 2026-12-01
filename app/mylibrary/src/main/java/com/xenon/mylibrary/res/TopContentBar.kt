@@ -83,16 +83,15 @@ import com.xenon.mylibrary.values.NoSpacing
 import com.xenon.mylibrary.values.SmallElevation
 import com.xenon.mylibrary.values.SmallPadding
 import com.xenon.mylibrary.values.SmallerStroke
+import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 
 /**
  * Universal TopContentBar for search bars, title bars, and editable headers.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun TopContentBar(
     modifier: Modifier = Modifier,
@@ -104,7 +103,7 @@ fun TopContentBar(
     containerColor: Color = colorScheme.surfaceContainer,
     elevation: Dp = if (blurEnabled) NoElevation else LargeMediumElevation,
     shape: Shape = CircleShape,
-    hazeStyle: HazeStyle? = null,
+    hazeStyle: HazeBlurStyle? = null,
     contentColor: Color = colorScheme.onSurface,
     // Navigation / Back / Cancel button
     onNavigationClick: (() -> Unit)? = null,
@@ -152,7 +151,7 @@ fun TopContentBar(
     menuSubContextFont: FontFamily? = null,
     menuAnchorPos: Offset? = null,
     menuContainerColor: Color = colorScheme.surfaceContainer,
-    menuHazeStyle: HazeStyle? = null,
+    menuHazeStyle: HazeBlurStyle? = null,
     dropdownContent: (@Composable (expanded: Boolean, onDismiss: () -> Unit, anchor: Offset) -> Unit)? = null,
     // Trailing actions & callbacks
     actions: (@Composable RowScope.() -> Unit)? = null,
@@ -197,9 +196,9 @@ fun TopContentBar(
                 .background(containerColor)
                 .then(
                     if (blurEnabled && hazeState != null) {
-                        Modifier.hazeEffect(
-                            state = hazeState,
-                            style = hazeStyle ?: HazeMaterials.ultraThin()
+                        Modifier.hazeBlur(
+                            input = HazeInput.Sources(hazeState),
+                            style = hazeStyle ?: HazeMaterials.ultraThin(),
                         )
                     } else Modifier
                 )

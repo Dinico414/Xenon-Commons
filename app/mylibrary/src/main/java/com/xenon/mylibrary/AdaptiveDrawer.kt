@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -40,11 +41,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.xenon.mylibrary.theme.LocalDeviceConfig
+import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -277,7 +278,6 @@ fun rememberAdaptiveDrawerState(
 
 fun isDrawerPinnableWidth(width: Dp): Boolean = width >= DrawerDockedBreakpoint
 
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun AdaptiveDrawerLayout(
     modifier: Modifier = Modifier,
@@ -348,6 +348,17 @@ fun AdaptiveDrawerLayout(
         val hazeState = remember { HazeState() }
         val blurActive = drawerHazeEnabled && blurBehindOverlay && scrimAlpha > 0f
 
+        // The style block reads snapshot state through rememberUpdatedState, so the scrim opacity
+        // updates each frame without recomposing. A Style built inline would compare by identity
+        // and be re-installed on every node on each composition.
+        val currentScrimAlpha = rememberUpdatedState(scrimAlpha.coerceIn(0f, 1f))
+        val ultraThinMaterial = HazeMaterials.ultraThin()
+        val scrimBlurStyle = remember(ultraThinMaterial) {
+            ultraThinMaterial.then {
+                alpha(currentScrimAlpha.value)
+            }
+        }
+
         val bottomBarClearance = remember { BottomBarClearance() }
 
         CompositionLocalProvider(LocalBottomBarClearance provides bottomBarClearance) {
@@ -404,12 +415,10 @@ fun AdaptiveDrawerLayout(
                         .fillMaxSize()
                         .then(
                             if (blurActive) {
-                                Modifier.hazeEffect(
-                                    state = hazeState,
-                                    style = HazeMaterials.ultraThin(),
-                                ) {
-                                    alpha = scrimAlpha.coerceIn(0f, 1f)
-                                }
+                                Modifier.hazeBlur(
+                                    input = HazeInput.Sources(hazeState),
+                                    style = scrimBlurStyle,
+                                )
                             } else {
                                 Modifier
                             }

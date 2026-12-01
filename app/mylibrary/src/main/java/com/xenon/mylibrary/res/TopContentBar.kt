@@ -89,15 +89,10 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.blur.materials.HazeMaterials
 
-/**
- * Universal TopContentBar for search bars, title bars, and editable headers.
- */
 @Composable
 fun TopContentBar(
     modifier: Modifier = Modifier,
-    // Outside paddings (Inside padding is fixed)
     outsidePadding: PaddingValues = PaddingValues(horizontal = LargestPadding, vertical = NoSpacing),
-    // Haze and styling for the bar
     hazeState: HazeState? = null,
     blurEnabled: Boolean = true,
     containerColor: Color = colorScheme.surfaceContainer,
@@ -105,17 +100,13 @@ fun TopContentBar(
     shape: Shape = CircleShape,
     hazeStyle: HazeBlurStyle? = null,
     contentColor: Color = colorScheme.onSurface,
-    // Navigation / Back / Cancel button
     onNavigationClick: (() -> Unit)? = null,
-    navigationProgress: Float = 1f, // 1f = Back arrow, 0f = Close (X)
+    navigationProgress: Float = 1f,
     navigationContentDescription: String? = null,
     navigationIcon: (@Composable () -> Unit)? = null,
     showNavigationButton: Boolean = onNavigationClick != null,
-    // Content: Title / Search
     value: String = "",
     onValueChange: ((String) -> Unit)? = null,
-    // Keyboard configuration, so a search bar can offer a Search/Go/Next key and react to it
-    // instead of being stuck with the default Done action (which only hides the keyboard).
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     title: String? = null,
@@ -133,7 +124,6 @@ fun TopContentBar(
     onBarClick: (() -> Unit)? = null,
     centerContent: (@Composable RowScope.() -> Unit)? = null,
     balanceTitle: Boolean = true,
-    // Menu & Dropdown
     menuItems: List<MenuItem>? = null,
     menuExpanded: Boolean? = null,
     onMenuExpandedChange: ((Boolean) -> Unit)? = null,
@@ -153,7 +143,6 @@ fun TopContentBar(
     menuContainerColor: Color = colorScheme.surfaceContainer,
     menuHazeStyle: HazeBlurStyle? = null,
     dropdownContent: (@Composable (expanded: Boolean, onDismiss: () -> Unit, anchor: Offset) -> Unit)? = null,
-    // Trailing actions & callbacks
     actions: (@Composable RowScope.() -> Unit)? = null,
     onBarSizeChanged: ((IntSize) -> Unit)? = null,
     onBarAnchorChanged: ((Offset) -> Unit)? = null,
@@ -219,7 +208,6 @@ fun TopContentBar(
                 ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Leading navigation button (fixed inside padding)
             if (hasLeadingButton) {
                 val navDesc = navigationContentDescription ?: if (navigationProgress > 0.5f) "Back" else "Close"
                 IconButton(
@@ -242,7 +230,6 @@ fun TopContentBar(
                 Spacer(modifier = Modifier.size(MinTouchTargetSize))
             }
 
-            // Center: custom content, search text field, or title text
             if (centerContent != null) {
                 centerContent()
             } else {
@@ -339,7 +326,6 @@ fun TopContentBar(
                         }
                     )
                 } else {
-                    // Static title mode
                     Box(
                         modifier = Modifier.weight(1f),
                         contentAlignment = Alignment.Center
@@ -354,12 +340,10 @@ fun TopContentBar(
                 }
             }
 
-            // Custom trailing actions
             if (actions != null) {
                 actions()
             }
 
-            // Trailing options menu button with XenonDropDown (fixed inside padding)
             if (hasTrailingMenu) {
                 Box {
                     IconButton(

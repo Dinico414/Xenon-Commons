@@ -116,18 +116,12 @@ fun XenonDropDown(
     var menuSize by remember { mutableStateOf(IntSize.Zero) }
     var parentPos by remember { mutableStateOf(Offset.Zero) }
 
-    // Detect our own anchor position automatically
     Box(
         Modifier.onGloballyPositioned { parentPos = it.positionInRoot() }
     )
 
     if (expandedState.currentState || expandedState.targetState) {
         val density = LocalDensity.current
-        // `LocalWindowInfo.current.containerSize` rather than `LocalConfiguration.screenWidthDp`:
-        // the configuration reports the *display* in dp, which is the wrong frame of reference in
-        // multi-window, split-screen and freeform. The menu is clamped against this box, so using
-        // the display size could place it outside the app's own window. The window size is already
-        // in pixels, so no density conversion is needed here.
         val windowSize = LocalWindowInfo.current.containerSize
         val screenWidthPx = windowSize.width.toFloat()
         val screenHeightPx = windowSize.height.toFloat()
@@ -214,9 +208,6 @@ fun XenonDropDown(
                     .background(containerColor)
                     .then(
                         if (hazeState != null) {
-                            // The dropdown renders in a separate Popup window, so the state's
-                            // sources live in the window behind. Backdrop only samples this
-                            // window, so Sources is the correct input here.
                             Modifier.hazeBlur(
                                 input = HazeInput.Sources(hazeState),
                                 style = hazeStyle ?: HazeMaterials.ultraThin(),

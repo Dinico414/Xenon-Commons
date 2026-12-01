@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
@@ -37,10 +36,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.xenon.mylibrary.values.BiggerCornerRadius
 import com.xenon.mylibrary.values.ExtraLargePadding
 import com.xenon.mylibrary.values.LargerPadding
-import com.xenon.mylibrary.values.LargestPadding
 import com.xenon.mylibrary.values.MediumPadding
 
 @Suppress("unused")
@@ -53,21 +50,34 @@ fun SettingsSwitchMenuTile(
     onCheckedChange: ((Boolean) -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     icon: (@Composable () -> Unit)? = null,
-    backgroundColor: Color = MaterialTheme.colorScheme.secondaryContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface,
-    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    backgroundColor: Color = Color.Unspecified,
+    contentColor: Color = Color.Unspecified,
+    subtitleColor: Color = Color.Unspecified,
     mainContextFont: FontFamily? = null,
     subContextFont: FontFamily? = null,
     arrowColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     dividerColor: Color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-    shape: Shape = RoundedCornerShape(BiggerCornerRadius),
-    horizontalPadding: Dp = LargestPadding,
-    verticalPadding: Dp = ExtraLargePadding,
-    switchColors: SwitchColors = SwitchDefaults.colors(),
+    shape: Shape? = null,
+    horizontalPadding: Dp? = null,
+    verticalPadding: Dp? = null,
+    switchColors: SwitchColors? = null,
     iconSpacing: Dp = ExtraLargePadding,
     tileSpacing: Dp = LargerPadding,
     enableRipple: Boolean = true,
 ) {
+    val defaults = LocalSettingsDefaults.current.resolved()
+    val resolvedShape = shape ?: tileShape()
+    val resolvedBackgroundColor =
+        if (backgroundColor == Color.Unspecified) defaults.tileBackgroundColor else backgroundColor
+    val resolvedContentColor =
+        if (contentColor == Color.Unspecified) defaults.tileContentColor else contentColor
+    val resolvedSubtitleColor =
+        if (subtitleColor == Color.Unspecified) defaults.tileSubtitleColor else subtitleColor
+    val resolvedHorizontalPadding = horizontalPadding ?: defaults.tileHorizontalPadding
+    val resolvedVerticalPadding = verticalPadding ?: defaults.tileVerticalPadding
+    val resolvedSwitchColors =
+        switchColors ?: defaults.switchColorsOverride ?: SwitchDefaults.colors()
+
     val leftInteractionSource = remember { MutableInteractionSource() }
     val rightInteractionSource = remember { MutableInteractionSource() }
 
@@ -75,8 +85,8 @@ fun SettingsSwitchMenuTile(
         modifier = modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
-            .clip(shape)
-            .background(backgroundColor),
+            .clip(resolvedShape)
+            .background(resolvedBackgroundColor),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Left clickable area (icon + text + chevron)
@@ -94,7 +104,7 @@ fun SettingsSwitchMenuTile(
                         )
                     } else Modifier
                 )
-                .padding(start = horizontalPadding, top = verticalPadding, bottom = verticalPadding),
+                .padding(start = resolvedHorizontalPadding, top = resolvedVerticalPadding, bottom = resolvedVerticalPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
             icon?.invoke()
@@ -108,14 +118,14 @@ fun SettingsSwitchMenuTile(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     fontFamily = mainContextFont,
-                    color = contentColor
+                    color = resolvedContentColor
                 )
                 if (subtitle.isNotEmpty()) {
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         fontFamily = subContextFont,
-                        color = subtitleColor
+                        color = resolvedSubtitleColor
                     )
                 }
             }
@@ -137,7 +147,7 @@ fun SettingsSwitchMenuTile(
             VerticalDivider(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .padding(vertical = verticalPadding + 8.dp),
+                    .padding(vertical = resolvedVerticalPadding + 8.dp),
                 thickness = 1.dp,
                 color = dividerColor
             )
@@ -151,13 +161,13 @@ fun SettingsSwitchMenuTile(
                         onClick = { onCheckedChangeFunc(!checked) },
                         role = Role.Button
                     )
-                    .padding(start = tileSpacing, end = horizontalPadding, top = verticalPadding, bottom = verticalPadding),
+                    .padding(start = tileSpacing, end = resolvedHorizontalPadding, top = resolvedVerticalPadding, bottom = resolvedVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Switch(
                     checked = checked,
                     onCheckedChange = onCheckedChangeFunc,
-                    colors = switchColors,
+                    colors = resolvedSwitchColors,
                     thumbContent = {
                         if (checked) {
                             Icon(

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
@@ -28,12 +27,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import com.xenon.mylibrary.theme.QuicksandTitleVariable
-import com.xenon.mylibrary.values.BiggerCornerRadius
 import com.xenon.mylibrary.values.ExtraLargeIconSize
 import com.xenon.mylibrary.values.ExtraLargePadding
 import com.xenon.mylibrary.values.IconSizeExtraLarge
 import com.xenon.mylibrary.values.IconSizeMedium
-import com.xenon.mylibrary.values.LargestPadding
 import com.xenon.mylibrary.values.SmallerSmallStroke
 
 @Suppress("unused")
@@ -46,30 +43,41 @@ fun SettingsGoogleTile(
     isSignedIn: Boolean = false,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
-    backgroundColor: Color = MaterialTheme.colorScheme.secondaryContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface,
-    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    backgroundColor: Color = Color.Unspecified,
+    contentColor: Color = Color.Unspecified,
+    subtitleColor: Color = Color.Unspecified,
     mainContextFont: FontFamily = QuicksandTitleVariable,
     subContextFont: FontFamily = QuicksandTitleVariable,
     arrowColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    shape: Shape = RoundedCornerShape(BiggerCornerRadius),
-    horizontalPadding: Dp = LargestPadding,
-    verticalPadding: Dp = ExtraLargePadding,
+    shape: Shape? = null,
+    horizontalPadding: Dp? = null,
+    verticalPadding: Dp? = null,
     iconContentDescription: String = "Profile picture",
     noAccIcon: Painter,
 ) {
+    val defaults = LocalSettingsDefaults.current.resolved()
+    val resolvedShape = shape ?: tileShape()
+    val resolvedBackgroundColor =
+        if (backgroundColor == Color.Unspecified) defaults.tileBackgroundColor else backgroundColor
+    val resolvedContentColor =
+        if (contentColor == Color.Unspecified) defaults.tileContentColor else contentColor
+    val resolvedSubtitleColor =
+        if (subtitleColor == Color.Unspecified) defaults.tileSubtitleColor else subtitleColor
+    val resolvedHorizontalPadding = horizontalPadding ?: defaults.tileHorizontalPadding
+    val resolvedVerticalPadding = verticalPadding ?: defaults.tileVerticalPadding
+
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(backgroundColor)
+            .clip(resolvedShape)
+            .background(resolvedBackgroundColor)
             .combinedClickable(
                 onClick = { onClick?.invoke() },
                 onLongClick = { onLongClick?.invoke() },
                 role = Role.Button,
                 enabled = onClick != null || onLongClick != null
             )
-            .padding(horizontal = horizontalPadding, vertical = verticalPadding)
+            .padding(horizontal = resolvedHorizontalPadding, vertical = resolvedVerticalPadding)
             .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(ExtraLargePadding)
@@ -93,14 +101,14 @@ fun SettingsGoogleTile(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
                 fontFamily = mainContextFont,
-                color = contentColor
+                color = resolvedContentColor
             )
             if (!subtitle.isNullOrEmpty()) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     fontFamily = subContextFont,
-                    color = subtitleColor
+                    color = resolvedSubtitleColor
                 )
             }
         }

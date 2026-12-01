@@ -57,11 +57,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xenon.mylibrary.res.ToolbarSlot
 import com.xenon.mylibrary.theme.QuicksandTitleVariable
+import com.xenon.mylibrary.theme.coverValue
 import com.xenon.mylibrary.values.ExtraBigCornerRadius
 import com.xenon.mylibrary.values.FullCornerRadius
 import com.xenon.mylibrary.values.HugeBiggerSpacing
 import com.xenon.mylibrary.values.HugerSpacing
 import com.xenon.mylibrary.values.LargestPadding
+import com.xenon.mylibrary.values.MediumPadding
+import com.xenon.mylibrary.values.NoCornerRadius
+import com.xenon.mylibrary.values.NoSpacing
 import com.xenon.mylibrary.values.SmallButtonSize
 import com.xenon.mylibrary.values.SmallPadding
 import kotlinx.coroutines.launch
@@ -83,21 +87,34 @@ fun ActivityScreen(
     navigationIconExtraContent: @Composable RowScope.() -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     collapsedAppBarTextColor: Color = MaterialTheme.colorScheme.onSurface,
+    collapsedAppBarTextColorCover: Color = Color.White,
     expandedAppBarTextColor: Color = MaterialTheme.colorScheme.primary,
+    expandedAppBarTextColorCover: Color = Color.White,
     appBarNavigationIconContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    appBarNavigationIconContentColorCover: Color = Color.White,
     appBarActionIconContentColor: Color = MaterialTheme.colorScheme.onSurface,
+    appBarActionIconContentColorCover: Color = Color.White,
     screenBackgroundColor: Color = MaterialTheme.colorScheme.surfaceDim,
+    screenBackgroundColorCover: Color = Color.Black,
     contentBackgroundColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    contentBackgroundColorCover: Color = Color.Black,
     expandedContainerColor: Color = MaterialTheme.colorScheme.surfaceDim,
+    expandedContainerColorCover: Color = Color.Black,
     collapsedContainerColor: Color = MaterialTheme.colorScheme.surfaceDim,
+    collapsedContainerColorCover: Color = Color.Black,
     contentCornerRadius: Dp = ExtraBigCornerRadius,
+    contentCornerRadiusCover: Dp = NoCornerRadius,
     navigationIconStartPadding: Dp = SmallPadding,
+    navigationIconStartPaddingCover: Dp = MediumPadding,
     navigationIconPadding: Dp = SmallPadding,
+    navigationIconPaddingCover: Dp = MediumPadding,
     navigationIconSpacing: Dp = SmallPadding,
+    navigationIconSpacingCover: Dp = NoSpacing,
     collapsedByDefault: Boolean = false,
     collapsedHeight: Dp = HugerSpacing,
     expandedHeight: Dp = LocalConfiguration.current.screenHeightDp.dp.times(0.3f),
     expandable: Boolean = true,
+    expandableCover: Boolean = false,
     expand: Boolean = false,
     headerContent: @Composable (fraction: Float) -> Unit = {},
     isLargeScreenLayout: Boolean = false,
@@ -128,6 +145,32 @@ fun ActivityScreen(
     content: @Composable (PaddingValues) -> Unit,
     dialogs: @Composable () -> Unit = {},
 ) {
+    val resolvedCollapsedAppBarTextColor =
+        coverValue(collapsedAppBarTextColor, collapsedAppBarTextColorCover)
+    val resolvedExpandedAppBarTextColor =
+        coverValue(expandedAppBarTextColor, expandedAppBarTextColorCover)
+    val resolvedAppBarNavigationIconContentColor =
+        coverValue(appBarNavigationIconContentColor, appBarNavigationIconContentColorCover)
+    val resolvedAppBarActionIconContentColor =
+        coverValue(appBarActionIconContentColor, appBarActionIconContentColorCover)
+    val resolvedScreenBackgroundColor =
+        coverValue(screenBackgroundColor, screenBackgroundColorCover)
+    val resolvedContentBackgroundColor =
+        coverValue(contentBackgroundColor, contentBackgroundColorCover)
+    val resolvedExpandedContainerColor =
+        coverValue(expandedContainerColor, expandedContainerColorCover)
+    val resolvedCollapsedContainerColor =
+        coverValue(collapsedContainerColor, collapsedContainerColorCover)
+    val resolvedContentCornerRadius =
+        coverValue(contentCornerRadius, contentCornerRadiusCover)
+    val resolvedNavigationIconStartPadding =
+        coverValue(navigationIconStartPadding, navigationIconStartPaddingCover)
+    val resolvedNavigationIconPadding =
+        coverValue(navigationIconPadding, navigationIconPaddingCover)
+    val resolvedNavigationIconSpacing =
+        coverValue(navigationIconSpacing, navigationIconSpacingCover)
+    val resolvedExpandable = coverValue(expandable, expandableCover)
+
     val deviceConfig = com.xenon.mylibrary.theme.LocalDeviceConfig.current
     val activeSpanned = isSpannedMode ?: deviceConfig.isSpannedMode
     val activeHingeGap = spannedHingeGap ?: deviceConfig.hingeGapDp
@@ -171,14 +214,6 @@ fun ActivityScreen(
 
         var didApplyDefaultPresentation by rememberSaveable { mutableStateOf(false) }
 
-        // --- Dual-screen (Surface Duo) has its own rules -------------------------------
-        // Spanned: the drawer *starts* as the left panel and the content as the right, giving the
-        // 50/50 split UI. It is not locked there, though \u2014 the navigation icon stays available so
-        // the user can long-press to swap between the split UI and the normal single-pane UI, and
-        // tap to slide the overlay in.
-        //
-        // Spanned also has to override the width rule below: at 1113dp it would otherwise count as
-        // "huge desktop" and be locked permanently, which is what hid the icon.
         val spannedSplit = hasDrawer && activeSpanned && drawerMode == null && allowDrawerPinning
         val lockDrawerOpen = hasDrawer && isHugeScreen && !activeSpanned && drawerMode == null &&
             onNavigationIconToggleOverride == null
@@ -274,13 +309,13 @@ fun ActivityScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Box(modifier = boxModifier, contentAlignment = Alignment.Center) {
-                        CompositionLocalProvider(LocalContentColor provides appBarNavigationIconContentColor) {
+                        CompositionLocalProvider(LocalContentColor provides resolvedAppBarNavigationIconContentColor) {
                             Row(
                                 modifier = Modifier
-                                    .padding(start = navigationIconStartPadding, end = navigationIconPadding)
-                                    .padding(vertical = navigationIconPadding),
+                                    .padding(start = resolvedNavigationIconStartPadding, end = resolvedNavigationIconPadding)
+                                    .padding(vertical = resolvedNavigationIconPadding),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(navigationIconSpacing),
+                                horizontalArrangement = Arrangement.spacedBy(resolvedNavigationIconSpacing),
                             ) {
                                 if (!isDrawerLockedOpen) {
                                     if (navigationIcon != null) {
@@ -293,7 +328,7 @@ fun ActivityScreen(
                                             } else {
                                                 "Navigation drawer"
                                             },
-                                            tint = appBarNavigationIconContentColor,
+                                            tint = resolvedAppBarNavigationIconContentColor,
                                         )
                                     }
                                 }
@@ -323,12 +358,12 @@ fun ActivityScreen(
                     collapsedHeight = collapsedHeight,
                     expandedHeight = expandedHeight,
                     collapsedByDefault = collapsedByDefault,
-                    expandable = expandable,
+                    expandable = resolvedExpandable,
                     title = { fraction ->
                         Text(
                             text = titleText,
                             fontFamily = mainContextFont,
-                            color = lerp(expandedAppBarTextColor, collapsedAppBarTextColor, fraction),
+                            color = lerp(resolvedExpandedAppBarTextColor, resolvedCollapsedAppBarTextColor, fraction),
                             fontSize = floatLerp(32F, 22F, fraction).sp,
                         fontWeight = FontWeight(floatLerp(700F, 100F, fraction).roundToInt()),
                         )
@@ -340,10 +375,10 @@ fun ActivityScreen(
                     } else {
                         Alignment.CenterStart
                     },
-                    collapsedContainerColor = screenBackgroundColor,
-                    expandedContainerColor = screenBackgroundColor,
-                    navigationIconContentColor = appBarNavigationIconContentColor,
-                    actionIconContentColor = appBarActionIconContentColor,
+                    collapsedContainerColor = resolvedScreenBackgroundColor,
+                    expandedContainerColor = resolvedScreenBackgroundColor,
+                    navigationIconContentColor = resolvedAppBarNavigationIconContentColor,
+                    actionIconContentColor = resolvedAppBarActionIconContentColor,
                     mainContextFont = mainContextFont,
                     horizontalInsets = barHorizontalInsets,
                     modifier = modifier,
@@ -351,9 +386,9 @@ fun ActivityScreen(
                     SharedScreenContent(
                         modifier = contentModifier,
                         paddingValuesFromAppBar = padding,
-                        screenBackgroundColor = screenBackgroundColor,
-                        contentBackgroundColor = contentBackgroundColor,
-                        contentCornerRadius = contentCornerRadius,
+                        screenBackgroundColor = resolvedScreenBackgroundColor,
+                        contentBackgroundColor = resolvedContentBackgroundColor,
+                        contentCornerRadius = resolvedContentCornerRadius,
                         rightSliverContent = effectiveRightSliver,
                         rightSliverWidth = effectiveRightSliverWidth,
                         leftInsetFraction = contentLeftInset,
@@ -369,17 +404,17 @@ fun ActivityScreen(
                     collapsedHeight = collapsedHeight,
                     expandedHeight = expandedHeight,
                     collapsedByDefault = collapsedByDefault,
-                    expandable = expandable,
-                    expandedContainerColor = screenBackgroundColor,
-                    collapsedContainerColor = screenBackgroundColor,
+                    expandable = resolvedExpandable,
+                    expandedContainerColor = resolvedScreenBackgroundColor,
+                    collapsedContainerColor = resolvedScreenBackgroundColor,
                     headerContent = headerContent,
                 ) { padding ->
                     SharedScreenContent(
                         modifier = contentModifier,
                         paddingValuesFromAppBar = padding,
-                        screenBackgroundColor = screenBackgroundColor,
-                        contentBackgroundColor = contentBackgroundColor,
-                        contentCornerRadius = contentCornerRadius,
+                        screenBackgroundColor = resolvedScreenBackgroundColor,
+                        contentBackgroundColor = resolvedContentBackgroundColor,
+                        contentCornerRadius = resolvedContentCornerRadius,
                         rightSliverContent = effectiveRightSliver,
                         rightSliverWidth = effectiveRightSliverWidth,
                         leftInsetFraction = contentLeftInset,
@@ -394,16 +429,16 @@ fun ActivityScreen(
                     collapsedHeight = collapsedHeight,
                     expandedHeight = expandedHeight,
                     expand = expand,
-                    expandedContainerColor = expandedContainerColor,
-                    collapsedContainerColor = collapsedContainerColor,
+                    expandedContainerColor = resolvedExpandedContainerColor,
+                    collapsedContainerColor = resolvedCollapsedContainerColor,
                     headerContent = headerContent,
                 ) { padding ->
                     SharedScreenContent(
                         modifier = contentModifier,
                         paddingValuesFromAppBar = padding,
-                        screenBackgroundColor = screenBackgroundColor,
-                        contentBackgroundColor = contentBackgroundColor,
-                        contentCornerRadius = contentCornerRadius,
+                        screenBackgroundColor = resolvedScreenBackgroundColor,
+                        contentBackgroundColor = resolvedContentBackgroundColor,
+                        contentCornerRadius = resolvedContentCornerRadius,
                         rightSliverContent = effectiveRightSliver,
                         rightSliverWidth = effectiveRightSliverWidth,
                         leftInsetFraction = contentLeftInset,

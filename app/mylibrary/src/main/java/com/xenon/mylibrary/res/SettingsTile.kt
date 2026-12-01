@@ -53,17 +53,28 @@ fun SettingsTile(
     showTrailingIcon: Boolean = showArrow,
     arrowColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     trailingIcon: (@Composable () -> Unit)? = null,
-    backgroundColor: Color = MaterialTheme.colorScheme.secondaryContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface,
-    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    backgroundColor: Color = Color.Unspecified,
+    contentColor: Color = Color.Unspecified,
+    subtitleColor: Color = Color.Unspecified,
     mainContextFont: FontFamily? = null,
     subContextFont: FontFamily? = null,
-    shape: Shape = RoundedCornerShape(BiggerCornerRadius),
-    horizontalPadding: Dp = LargestPadding,
-    verticalPadding: Dp = ExtraLargePadding,
+    shape: Shape? = null,
+    horizontalPadding: Dp? = null,
+    verticalPadding: Dp? = null,
     iconSpacing: Dp = ExtraLargePadding,
     enableRipple: Boolean = true,
 ) {
+    val defaults = LocalSettingsDefaults.current.resolved()
+    val resolvedShape = shape ?: tileShape()
+    val resolvedBackgroundColor =
+        if (backgroundColor == Color.Unspecified) defaults.tileBackgroundColor else backgroundColor
+    val resolvedContentColor =
+        if (contentColor == Color.Unspecified) defaults.tileContentColor else contentColor
+    val resolvedSubtitleColor =
+        if (subtitleColor == Color.Unspecified) defaults.tileSubtitleColor else subtitleColor
+    val resolvedHorizontalPadding = horizontalPadding ?: defaults.tileHorizontalPadding
+    val resolvedVerticalPadding = verticalPadding ?: defaults.tileVerticalPadding
+
     val interactionSource = remember { MutableInteractionSource() }
     val actualTrailingIcon: (@Composable () -> Unit)? = trailingIcon ?: if (showArrow || showTrailingIcon) {
         {
@@ -80,8 +91,8 @@ fun SettingsTile(
         modifier = modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
-            .clip(shape)
-            .background(backgroundColor)
+            .clip(resolvedShape)
+            .background(resolvedBackgroundColor)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = if (enableRipple) LocalIndication.current else null,
@@ -90,7 +101,7 @@ fun SettingsTile(
                 onLongClick = { onLongClick?.invoke() },
                 role = Role.Button
             )
-            .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+            .padding(horizontal = resolvedHorizontalPadding, vertical = resolvedVerticalPadding),
         verticalAlignment = Alignment.CenterVertically
     ) {
         icon?.invoke()
@@ -104,14 +115,14 @@ fun SettingsTile(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 fontFamily = mainContextFont,
-                color = contentColor
+                color = resolvedContentColor
             )
             if (subtitle.isNotEmpty()) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     fontFamily = subContextFont,
-                    color = subtitleColor
+                    color = resolvedSubtitleColor
                 )
             }
         }

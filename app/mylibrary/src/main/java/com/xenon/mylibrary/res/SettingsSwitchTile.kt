@@ -54,27 +54,40 @@ fun SettingsSwitchTile(
     onCheckedChange: ((Boolean) -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     icon: (@Composable () -> Unit)? = null,
-    backgroundColor: Color = MaterialTheme.colorScheme.secondaryContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface,
-    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    backgroundColor: Color = Color.Unspecified,
+    contentColor: Color = Color.Unspecified,
+    subtitleColor: Color = Color.Unspecified,
     mainContextFont: FontFamily? = null,
     subContextFont: FontFamily? = null,
-    shape: Shape = RoundedCornerShape(BiggerCornerRadius),
-    horizontalPadding: Dp = LargestPadding,
-    verticalPadding: Dp = ExtraLargePadding,
-    switchColors: SwitchColors = SwitchDefaults.colors(),
+    shape: Shape? = null,
+    horizontalPadding: Dp? = null,
+    verticalPadding: Dp? = null,
+    switchColors: SwitchColors? = null,
     iconSpacing: Dp = ExtraLargePadding,
     tileSpacing: Dp = LargerPadding,
     enableRipple: Boolean = true,
 ) {
+    val defaults = LocalSettingsDefaults.current.resolved()
+    val resolvedShape = shape ?: tileShape()
+    val resolvedBackgroundColor =
+        if (backgroundColor == Color.Unspecified) defaults.tileBackgroundColor else backgroundColor
+    val resolvedContentColor =
+        if (contentColor == Color.Unspecified) defaults.tileContentColor else contentColor
+    val resolvedSubtitleColor =
+        if (subtitleColor == Color.Unspecified) defaults.tileSubtitleColor else subtitleColor
+    val resolvedHorizontalPadding = horizontalPadding ?: defaults.tileHorizontalPadding
+    val resolvedVerticalPadding = verticalPadding ?: defaults.tileVerticalPadding
+    val resolvedSwitchColors =
+        switchColors ?: defaults.switchColorsOverride ?: SwitchDefaults.colors()
+
     val interactionSource = remember { MutableInteractionSource() }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
-            .clip(shape)
-            .background(backgroundColor)
+            .clip(resolvedShape)
+            .background(resolvedBackgroundColor)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(
@@ -85,7 +98,7 @@ fun SettingsSwitchTile(
                     )
                 } else Modifier
             )
-            .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+            .padding(horizontal = resolvedHorizontalPadding, vertical = resolvedVerticalPadding),
         verticalAlignment = Alignment.CenterVertically
     ) {
         icon?.invoke()
@@ -99,14 +112,14 @@ fun SettingsSwitchTile(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 fontFamily = mainContextFont,
-                color = contentColor
+                color = resolvedContentColor
             )
             if (subtitle.isNotEmpty()) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     fontFamily = subContextFont,
-                    color = subtitleColor
+                    color = resolvedSubtitleColor
                 )
             }
         }
@@ -116,7 +129,7 @@ fun SettingsSwitchTile(
             Switch(
                 checked = checked,
                 onCheckedChange = it,
-                colors = switchColors,
+                colors = resolvedSwitchColors,
                 thumbContent = {
                     if (checked) {
                         Icon(

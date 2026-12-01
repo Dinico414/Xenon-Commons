@@ -39,7 +39,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -212,7 +211,10 @@ fun ActivityScreen(
         val scope = rememberCoroutineScope()
         val canPin = hasDrawer && isWideScreen && allowDrawerPinning
 
-        var didApplyDefaultPresentation by rememberSaveable { mutableStateOf(false) }
+        // Keyed on `canPin` (not `rememberSaveable`) so the "apply the default presentation once"
+        // logic re-runs whenever the window crosses the pinning breakpoint — e.g. rotating
+        // portrait -> landscape must re-apply the pinned default instead of staying overlay.
+        var didApplyDefaultPresentation by remember(canPin) { mutableStateOf(false) }
 
         val spannedSplit = hasDrawer && activeSpanned && drawerMode == null && allowDrawerPinning
         val lockDrawerOpen = hasDrawer && isHugeScreen && !activeSpanned && drawerMode == null &&
@@ -224,8 +226,12 @@ fun ActivityScreen(
             else -> false
         }
 
+        // Snaps rather than animates: `allowDrawerPinning` changes because the *layout* changed
+        // (e.g. a Surface Duo span state), not because the user dismissed the drawer.
         LaunchedEffect(allowDrawerPinning) {
-            if (!allowDrawerPinning && drawerState.isPinned) drawerState.showOverlay()
+            if (!allowDrawerPinning && drawerState.isPinned) {
+                drawerState.clearPinnedImmediately()
+            }
         }
 
         SideEffect {

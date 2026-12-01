@@ -226,6 +226,39 @@ class AdaptiveDrawerState internal constructor(
         pinAnchor.snapTo(1f)
         styleAnchor.snapTo(1f)
     }
+
+    /**
+     * Instantly drops a pinned drawer, for use when the *layout* changes rather than when the user
+     * dismisses it.
+     *
+     * Must not animate: an orientation change or window resize re-lays-out the whole screen, so a
+     * spring transition would visibly lag behind the new layout. The layout only ever states the
+     * end state here.
+     */
+    internal suspend fun clearPinnedImmediately() {
+        if (isLockedPinned || isSuspendedForSheet) return
+        currentMode = DrawerMode.Overlay
+        anchor.snapTo(0f)
+        pinAnchor.snapTo(0f)
+        styleAnchor.snapTo(0f)
+    }
+
+    /**
+     * Runtime guard for the *current* window: a pinned drawer is only valid while the window is
+     * genuinely wide enough to show it beside the content.
+     *
+     * This must be re-evaluated on every width / orientation change. A configuration change
+     * recreates the composition, and [AdaptiveDrawerStateSaver] restores `currentMode` from
+     * `rememberSaveable` — so without this guard a drawer pinned in landscape would be restored as
+     * pinned in portrait, where it can never be a legitimate presentation.
+     *
+     * Snaps rather than animates — see [clearPinnedImmediately].
+     */
+    internal suspend fun enforceCanPin(canPin: Boolean) {
+        if (canPin) return
+        if (currentMode != DrawerMode.Pinned) return
+        clearPinnedImmediately()
+    }
     suspend fun togglePinned() {
         if (isLockedPinned) return
         when {
@@ -305,6 +338,15 @@ fun AdaptiveDrawerLayout(
         val totalWidth = maxWidth
         val effectiveMode = mode ?: state.currentMode
         val drawerStateLocked = state.isLockedPinned
+
+        // Re-checked whenever the measured width changes (rotation, window resize, fold/unfold).
+        // Spanned layouts are exempt: their two panels are pinned by design regardless of the
+        // single-panel breakpoint.
+        LaunchedEffect(totalWidth, activeSpanned) {
+            if (!activeSpanned && !isDrawerPinnableWidth(totalWidth)) {
+                state.enforceCanPin(false)
+            }
+        }
 
         val pinnedDrawerWidth = if (activeSpanned) {
             ((totalWidth - activeHingeGap) / 2f).coerceAtLeast(0.dp)

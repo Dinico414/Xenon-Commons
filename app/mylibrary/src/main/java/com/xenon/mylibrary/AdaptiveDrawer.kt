@@ -135,8 +135,30 @@ class AdaptiveDrawerState internal constructor(
 
     var isSuspendedForSheet: Boolean by mutableStateOf(false)
         internal set
+
+    /**
+     * Still configured as a pinned drawer, even while it is slid away for a sheet.
+     *
+     * Use this for anything that must not change when a sheet opens - the docked surface
+     * colour, the split-navigation hinge spacer, the FAB side. For "is the drawer actually
+     * occupying its column right now", use [occupiesStartEdge] or [isPinned]; those go false
+     * while suspended, which is exactly what a layout that re-flows around the sheet wants.
+     */
     val isPinnedIgnoringSuspension: Boolean
         get() = currentMode == DrawerMode.Pinned && pinAnchor.value >= HalfOpenFraction
+
+    /**
+     * True while the drawer is really sitting in its column and therefore owns the window's
+     * start edge.
+     *
+     * False in both of the cases where the edge is free again: the drawer is an overlay, or it
+     * is a pinned drawer that [suspendForSheet] has slid off-screen. Content hosted to the right
+     * of the drawer (an editor sheet, for instance) uses this to decide whether to suppress its
+     * own start window inset - testing [isPinnedIgnoringSuspension] there keeps the inset
+     * suppressed after the drawer has gone, leaving the content under the system bar.
+     */
+    val occupiesStartEdge: Boolean
+        get() = isPinnedIgnoringSuspension && !isSuspendedForSheet
 
     val suspensionFraction: Float get() = suspendAnchor.value
 

@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -109,6 +110,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.max
 import com.xenon.mylibrary.LocalBottomBarClearance
 import com.xenon.mylibrary.R
@@ -682,10 +684,9 @@ private fun SingleToolbarInstance(
     )
 
     val bottomBarClearance = LocalBottomBarClearance.current
+    val clearance = rememberBarClearance(if (toolbarVisibleState) 1f else 0f)
     SideEffect {
-        bottomBarClearance.set(
-            (toolbarHeight + MediumLargePadding - animatedToolbarOffset).coerceAtLeast(NoPadding)
-        )
+        bottomBarClearance.set(clearance)
     }
 
     val textFieldFraction by animateFloatAsState(
@@ -944,6 +945,22 @@ fun VerticalFloatingToolbarContent(
         showSearchBarInBottomBar = true,
         railOwnsFab = false,
     )
+}
+
+/**
+ * - bar / search field present -> `max(imeBottom, safeDrawingBottom) + ToolBarHeight + MediumPadding + 16.dp`
+ * - nothing at the bottom    -> `safeDrawingBottom + 16.dp`
+ */
+@Composable
+private fun rememberBarClearance(progress: Float): Dp {
+    val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val safeDrawingBottom =
+        WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
+
+    val idle = safeDrawingBottom + LargestPadding
+    val full = max(imeBottom, safeDrawingBottom) + ToolBarHeight + MediumPadding + LargestPadding
+
+    return lerp(idle, full, progress.coerceIn(0f, 1f))
 }
 
 @SuppressLint("ConfigurationScreenWidthHeight", "UseOfNonLambdaOffsetOverload")
@@ -1457,18 +1474,14 @@ private fun VerticalSingleToolbarInstance(
         }
 
         val bottomBarClearance = LocalBottomBarClearance.current
-        val searchOwnsBottomBar = showSearchBarInBottomBar &&
-                canShowTextField && textFieldFraction > 0f
+        val barProgress = if (showSearchBarInBottomBar && !docked) {
+            1f
+        } else {
+            textFieldFraction
+        }
+        val clearance = rememberBarClearance(barProgress)
         SideEffect {
-            val base = (toolbarHeight + MediumLargePadding - animatedToolbarOffset)
-                .coerceAtLeast(NoPadding)
-            bottomBarClearance.set(
-                when {
-                    searchOwnsBottomBar -> base + LargestPadding
-                    !docked -> base
-                    else -> NoPadding
-                }
-            )
+            bottomBarClearance.set(clearance)
         }
 
         if (showSearchBarInBottomBar) {

@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import com.xenon.mylibrary.res.ToolbarSlot
 import com.xenon.mylibrary.theme.QuicksandTitleVariable
@@ -511,6 +512,13 @@ private fun SharedScreenContent(
     val snackbarBottomPadding =
         safeBottom + LargestPadding + bottomBarClearance
 
+    val contentPadding = PaddingValues(
+        start = paddingValuesFromAppBar.calculateStartPadding(layoutDirection),
+        top = paddingValuesFromAppBar.calculateTopPadding(),
+        end = paddingValuesFromAppBar.calculateEndPadding(layoutDirection),
+        bottom = max(safeBottom, bottomBarClearance),
+    )
+
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -533,7 +541,7 @@ private fun SharedScreenContent(
                     .clip(RoundedCornerShape(topStart = contentCornerRadius, topEnd = contentCornerRadius))
                     .background(contentBackgroundColor)
             ) {
-                content(paddingValuesFromAppBar)
+                content(contentPadding)
                 snackbarHost?.let { host ->
                     Box(
                         modifier = Modifier

@@ -1456,14 +1456,22 @@ private fun VerticalSingleToolbarInstance(
             }
         }
 
+        val bottomBarClearance = LocalBottomBarClearance.current
+        val searchOwnsBottomBar = showSearchBarInBottomBar &&
+                canShowTextField && textFieldFraction > 0f
+        SideEffect {
+            val base = (toolbarHeight + MediumLargePadding - animatedToolbarOffset)
+                .coerceAtLeast(NoPadding)
+            bottomBarClearance.set(
+                when {
+                    searchOwnsBottomBar -> base + LargestPadding
+                    !docked -> base
+                    else -> NoPadding
+                }
+            )
+        }
+
         if (showSearchBarInBottomBar) {
-            val bottomBarClearance = LocalBottomBarClearance.current
-            SideEffect {
-                bottomBarClearance.set(
-                    (toolbarHeight + MediumLargePadding - animatedToolbarOffset)
-                        .coerceAtLeast(NoPadding)
-                )
-            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

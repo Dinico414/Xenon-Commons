@@ -8,10 +8,16 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.EaseInOut
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -88,6 +94,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -97,6 +104,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -135,11 +143,13 @@ import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.blur.materials.HazeMaterials
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
 data class ScrollState(
@@ -148,6 +158,231 @@ data class ScrollState(
     val isScrollInProgress: Boolean,
     val canScrollForward: Boolean,
 )
+private const val TextFieldAnimationDuration = 500
+
+private const val CollapseDipFraction = 0.035f
+
+private const val CollapseReboundFraction = 0.01f
+
+private val ToolbarOvershootEasing = CubicBezierEasing(0.34f, 1.3f, 0.64f, 1f)
+
+
+private fun toolbarWidthSpec(expanded: Boolean): FiniteAnimationSpec<Float> =
+    tween(
+        durationMillis = TextFieldAnimationDuration,
+        easing = if (expanded) ToolbarOvershootEasing else FastOutSlowInEasing,
+    )
+
+@Composable
+private fun rememberCollapseBounce(expanded: Boolean): Float {
+    val dip = remember { Animatable(0f) }
+    var hasToggled by remember { mutableStateOf(false) }
+
+    LaunchedEffect(expanded) {
+        if (!hasToggled) {
+            hasToggled = true
+            return@LaunchedEffect
+        }
+        if (expanded) {
+            dip.snapTo(0f)
+            return@LaunchedEffect
+        }
+        val quarter = TextFieldAnimationDuration / 4
+        dip.animateTo(
+            targetValue = 0f,
+            animationSpec = keyframes {
+                this.durationMillis = TextFieldAnimationDuration
+                (-CollapseDipFraction) at quarter using FastOutSlowInEasing
+                0f at (quarter * 2) using EaseInOut
+                CollapseReboundFraction at (quarter * 3) using EaseInOut
+                0f at TextFieldAnimationDuration
+            },
+        )
+    }
+
+    return 1f + dip.value
+}
+
+/** How far the add icon counter-rotates while winding up, before it swings to the close cross. */
+private const val AddIconWindUpDegrees = -20f
+
+/** How far the add icon shrinks at the peak of its wind-up, before popping back to full size. */
+private const val AddIconWindUpScale = 0.78f
+
+/**
+ * Span used when there is no reveal window to stretch the wind-up across, e.g. the rail toolbar or
+ * the selection/add-mode paths. Kept short so the icon still reads as a flick.
+ */
+private const val AddIconWindUpMillis = 110
+
+/**
+ * Degrees the icon winds up *past the cross* on its way back out, before unwinding to the plus.
+ * Added to the current 45°, so the icon coasts on to 65° rather than backtracking.
+ *
+ * This mirrors [AddIconWindUpDegrees]: the icon always winds up in the direction it is already
+ * travelling, so opening kicks back to `-20°` and then swings forward to the cross, while closing
+ * carries on to `45° + 20°` and then swings home. Same magnitude both ways keeps the two halves of
+ * the toggle feeling like one gesture.
+ */
+private const val AddIconUnwindWindUpDegrees = 20f
+
+/** How far the icon shrinks during that same wind-up. Matches the opening wind-up's dip. */
+private const val AddIconUnwindWindUpScale = 0.82f
+
+/** Span of the closing wind-up in ms, before the unwind springs home. */
+private const val AddIconUnwindWindUpMillis = 110
+
+/**
+ * How early the search spool releases relative to the reveal delay. The wind-up finishes `50ms`
+ * before the bar has finished expanding, so the cross lands just as the search field settles rather
+ * than trailing behind it.
+ */
+private const val AddIconSpoolLeadMillis = 50L
+
+/** The add icon's current rotation (degrees) and scale, produced by [rememberAddIconSpool]. */
+private data class AddIconSpool(val rotationDegrees: Float, val scale: Float)
+
+/**
+ * Winds the add icon up as the toolbar switches modes, the way a spinning top lurches before it
+ * settles into its spin.
+ *
+ * The spool is driven by [pressed] as well as [isActive], so touching the FAB starts the motion
+ * immediately instead of waiting for the click to land on release. Going *into* add mode winds up on
+ * touch; coming back *out* of it starts the unwind on touch. Reaching search is left on [isActive]
+ * alone, because that is triggered from the search icon rather than the FAB.
+ *
+ * Opening spans the whole window that [delayMillis] describes and eases out, so the wind-up ramps
+ * down exactly as the cross is released instead of finishing early and leaving the icon parked. When
+ * [delayMillis] is zero — the rail toolbar, selection and add mode — there is no window to fill, so
+ * it falls back to a short [AddIconWindUpMillis] flick.
+ *
+ * @param isActive whether the toolbar is in search, selection or add mode (icon shows a cross).
+ * @param delayMillis how long after the tap the release is allowed to play; also the wind-up span.
+ * @param pressed whether the FAB is currently held down, which starts the spool early.
+ * @param isRotatable whether the icon actually ends up rotated. When the host has no content to
+ *   reveal — a plain "open a new item" FAB — the icon never becomes a cross, so spinning it would
+ *   promise a state change that never arrives. The press feedback degrades to a pure scale dip.
+ */
+@Composable
+private fun rememberAddIconSpool(
+    isActive: Boolean,
+    delayMillis: Long = 0L,
+    pressed: Boolean = false,
+    isRotatable: Boolean = true,
+): AddIconSpool {
+    val rotation = remember { Animatable(0f) }
+    val scale = remember { Animatable(1f) }
+    // Set while the cross is held down. The unwind is owed, but must not start until release —
+    // otherwise a press-and-hold would run all the way home under the user's finger.
+    var unwindOwed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pressed, isActive) {
+        // Pressing the FAB decides the direction: a held cross is on its way out, a held plus is on
+        // its way in. Without a press the only transition left is the search icon opening.
+        when {
+            // Leaving add mode: wind up past the cross and hold there for as long as it is held.
+            // Relative to where the icon currently is, so it carries on to 65° rather than
+            // backtracking to 20°. This is a close, not an add, so it always rotates.
+            pressed && isActive -> {
+                unwindOwed = true
+                spoolTo(
+                    rotation = rotation,
+                    scale = scale,
+                    targetDegrees = rotation.value + AddIconUnwindWindUpDegrees,
+                    targetScale = AddIconUnwindWindUpScale,
+                    spec = tween(durationMillis = AddIconUnwindWindUpMillis, easing = EaseOutCubic),
+                )
+            }
+
+            // Released from a held cross: now the owed unwind plays out.
+            unwindOwed -> {
+                unwindOwed = false
+                spoolTo(
+                    rotation = rotation,
+                    scale = scale,
+                    targetDegrees = 0f,
+                    targetScale = 1f,
+                    spec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+                )
+            }
+
+            // Entering add mode: wind up on touch and stay wound up until the click lands, then
+            // release into the cross. No window to fill here, so the short flick is used.
+            // This is the only branch [isRotatable] governs: a host without add-mode content fires
+            // its action straight off the plus and never shows a cross, so the icon must not spin.
+            pressed && !isActive -> {
+                spoolTo(
+                    rotation = rotation,
+                    scale = scale,
+                    targetDegrees = AddIconWindUpDegrees,
+                    targetScale = AddIconWindUpScale,
+                    spec = tween(durationMillis = AddIconWindUpMillis, easing = EaseOutCubic),
+                    isRotatable = isRotatable,
+                )
+            }
+
+            // Search opened from the search icon: wind up across the reveal window minus a short
+            // lead, easing out so it ramps down just before the cross is released. Search always
+            // produces a cross, so it rotates regardless of add-mode content.
+            isActive -> {
+                val fullSpan = delayMillis.takeIf { it > 0L } ?: AddIconWindUpMillis.toLong()
+                val span = (fullSpan - AddIconSpoolLeadMillis).coerceAtLeast(0L)
+                val spec = tween<Float>(durationMillis = span.toInt(), easing = EaseOutCubic)
+                spoolTo(
+                    rotation = rotation,
+                    scale = scale,
+                    targetDegrees = AddIconWindUpDegrees,
+                    targetScale = AddIconWindUpScale,
+                    spec = spec,
+                )
+                delay(span.milliseconds)
+                spoolTo(
+                    rotation = rotation,
+                    scale = scale,
+                    targetDegrees = 45f,
+                    targetScale = 1f,
+                    spec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+                )
+            }
+
+            else -> {
+                spoolTo(
+                    rotation = rotation,
+                    scale = scale,
+                    targetDegrees = 0f,
+                    targetScale = 1f,
+                    spec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+                )
+            }
+        }
+    }
+
+    return AddIconSpool(rotationDegrees = rotation.value, scale = scale.value)
+}
+
+/**
+ * Launches one beat of the spool: the rotation (skipped when [isRotatable] is false) plus the scale
+ * dip, both using [spec].
+ *
+ * Gating lives here rather than in each branch on purpose. The rotation leaked onto the plain "open a
+ * new item" FAB because the press branch applied it unconditionally, and a single choke point is
+ * harder to get wrong again.
+ *
+ * @param isRotatable false when the icon never turns into a cross, so it should only dip in scale.
+ */
+private fun CoroutineScope.spoolTo(
+    rotation: Animatable<Float, AnimationVector1D>,
+    scale: Animatable<Float, AnimationVector1D>,
+    targetDegrees: Float,
+    targetScale: Float,
+    spec: FiniteAnimationSpec<Float>,
+    isRotatable: Boolean = true,
+) {
+    if (isRotatable) {
+        launch { rotation.animateTo(targetDegrees, spec) }
+    }
+    launch { scale.animateTo(targetScale, spec) }
+}
 
 @Composable
 fun SpannedModeFAB(
@@ -324,6 +559,12 @@ fun FloatingToolbarContent(
 
     val horizontalOwnsContent = !useRail && contentOverride != null
 
+    // True when there is add-mode UI for the plus to reveal. Hosts that use the FAB purely as an
+    // "open a new item" button leave this null, so the icon never becomes a cross and must not
+    // pretend otherwise by rotating on press. Only the add-mode wind-up consults this; search and
+    // close always produce a cross and so always rotate.
+    val hasAddModeContent = addModeContentOverride != null
+
     val contentSpansBothPanels =
         com.xenon.mylibrary.LocalContentSpansBothPanels.current
     val useSpannedSplit = isSpannedMode && contentSpansBothPanels
@@ -449,6 +690,10 @@ fun FloatingToolbarContent(
             showSearchBarInBottomBar = drawBottomSearch,
             railOwnsFab = true,
             contentTopInset = contentTopInset,
+            // The rail wraps the override in `railAddModeContent` above, so test that rather than
+            // the raw argument: a host with no add-mode UI must get the scale-only press feedback
+            // here too, exactly like the horizontal bar.
+            hasAddModeContent = railAddModeContent != null,
         )
     } else if (useRailForBottomSlot) {
         VerticalSingleToolbarInstance(
@@ -479,6 +724,7 @@ fun FloatingToolbarContent(
             railOwnsFab = true,
             showRail = false,
             isSheetActive = horizontalOwnsContent,
+            hasAddModeContent = hasAddModeContent,
         )
     } else {
         SingleToolbarInstance(
@@ -506,6 +752,7 @@ fun FloatingToolbarContent(
             contentStartInset = contentStartInset,
             anchoredToRailHost = useRail,
             sheetOpen = contentOverride != null,
+            hasAddModeContent = hasAddModeContent,
         )
     }
 }
@@ -538,6 +785,7 @@ private fun SingleToolbarInstance(
     contentStartInset: Dp,
     anchoredToRailHost: Boolean = false,
     sheetOpen: Boolean = false,
+    hasAddModeContent: Boolean = true,
 ) {
     val isSelectionActive = selectedNoteIds.isNotEmpty()
     val isTextEditorActive = contentOverride != null
@@ -551,7 +799,6 @@ private fun SingleToolbarInstance(
     val iconsAlphaDuration = 500
     val iconsClearanceTime = iconsAlphaDuration + 200
     val textFieldExistenceDelay = iconsAlphaDuration - 100
-    val textFieldAnimationDuration = 500
 
     val configuration = LocalConfiguration.current
     val screenWidthDp = configuration.screenWidthDp.dp
@@ -691,9 +938,17 @@ private fun SingleToolbarInstance(
 
     val textFieldFraction by animateFloatAsState(
         targetValue = if (canShowTextField) 1F else 0F,
-        animationSpec = tween(durationMillis = textFieldAnimationDuration),
-        label = ""
+        animationSpec = tween(durationMillis = TextFieldAnimationDuration),
+        label = "textFieldFraction"
     )
+
+    val textFieldWidthFraction by animateFloatAsState(
+        targetValue = if (canShowTextField) 1F else 0F,
+        animationSpec = toolbarWidthSpec(expanded = canShowTextField),
+        label = "textFieldWidthFraction"
+    )
+
+    val collapseBounce = rememberCollapseBounce(canShowTextField)
 
     Box(
         modifier = Modifier
@@ -716,7 +971,11 @@ private fun SingleToolbarInstance(
 
         val floatingBtnWidth by remember {
             derivedStateOf {
-                if (!isFabEnabled) ToolBarHeight.times(1 - textFieldFraction) else NoSpacing
+                if (!isFabEnabled) {
+                    ToolBarHeight * (1 - textFieldWidthFraction).coerceAtLeast(0f)
+                } else {
+                    NoSpacing
+                }
             }
         }
 
@@ -775,21 +1034,14 @@ private fun SingleToolbarInstance(
                                 }
                             }
 
-                            val rotationAngle = remember { Animatable(0f) }
-                            LaunchedEffect(isSearchActive, isSelectionActive, isAddModeActive) {
-                                if (isSearchActive || isSelectionActive || isAddModeActive) {
-                                    delay((if (isSearchActive) 700 else 0).milliseconds)
-                                    rotationAngle.animateTo(
-                                        targetValue = 45f,
-                                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
-                                    )
-                                } else {
-                                    rotationAngle.animateTo(
-                                        targetValue = 0f,
-                                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
-                                    )
-                                }
-                            }
+                            val spool = rememberAddIconSpool(
+                                isActive = isSearchActive || isSelectionActive || isAddModeActive,
+                                delayMillis = if (isSearchActive) 700L else 0L,
+                                pressed = isPressed,
+                                // The plus only turns into a cross when there is add-mode UI to
+                                // reveal; without it the press feedback is a scale dip alone.
+                                isRotatable = hasAddModeContent,
+                            )
 
                             FloatingActionButton(
                                 onClick = {
@@ -819,7 +1071,9 @@ private fun SingleToolbarInstance(
                                     imageVector = Icons.Filled.Add,
                                     contentDescription = if (isSearchActive || isSelectionActive) stringResource(R.string.cancel) else stringResource(R.string.add),
                                     tint = fabIconTint,
-                                    modifier = Modifier.rotate(rotationAngle.value)
+                                    modifier = Modifier
+                                        .rotate(spool.rotationDegrees)
+                                        .scale(spool.scale)
                                 )
                             }
                         }
@@ -829,6 +1083,7 @@ private fun SingleToolbarInstance(
             colors = FloatingToolbarDefaults.standardFloatingToolbarColors(animatedToolbarColor),
             contentPadding = FloatingToolbarDefaults.ContentPadding,
             modifier = Modifier
+                .graphicsLayer { scaleX = collapseBounce }
                 .height(toolbarHeight)
                 .padding(start = floatingBtnWidth)
         ) {
@@ -874,7 +1129,7 @@ private fun SingleToolbarInstance(
                                     enabled = canShowTextField,
                                     onValueChange = onSearchQueryChanged,
                                     modifier = Modifier
-                                        .width(maxTextFieldWidth.times(textFieldFraction))
+                                        .width(maxTextFieldWidth * textFieldWidthFraction.coerceAtLeast(0f))
                                         .alpha(textFieldFraction * textFieldFraction)
                                         .focusRequester(focusRequester),
                                     placeholder = { Text(stringResource(R.string.search)) },
@@ -918,6 +1173,10 @@ fun VerticalFloatingToolbarContent(
     docked: Boolean = false,
     dockedWidth: Dp = 80.dp,
 ) {
+    // Same rule as the horizontal bar: with no add-mode UI the plus never becomes a cross, so the
+    // press feedback stays a scale dip instead of promising a rotation that never lands.
+    val hasAddModeContent = addModeContentOverride != null
+
     VerticalSingleToolbarInstance(
         hazeState = hazeState,
         onSearchQueryChanged = onSearchQueryChanged,
@@ -944,6 +1203,7 @@ fun VerticalFloatingToolbarContent(
         dockedWidth = dockedWidth,
         showSearchBarInBottomBar = true,
         railOwnsFab = false,
+        hasAddModeContent = hasAddModeContent,
     )
 }
 
@@ -995,6 +1255,7 @@ private fun VerticalSingleToolbarInstance(
     showRail: Boolean = true,
     isSheetActive: Boolean = false,
     contentTopInset: Dp = NoPadding,
+    hasAddModeContent: Boolean = true,
 ) {
     val isSelectionActive = selectedNoteIds.isNotEmpty()
     val isTextEditorActive = contentOverride != null
@@ -1007,7 +1268,6 @@ private fun VerticalSingleToolbarInstance(
 
     val iconsAlphaDuration = 500
     val iconsClearanceTime = iconsAlphaDuration + 200
-    val textFieldAnimationDuration = 500
 
     val configuration = LocalConfiguration.current
     val screenWidthDp = configuration.screenWidthDp.dp
@@ -1148,9 +1408,17 @@ private fun VerticalSingleToolbarInstance(
 
     val textFieldFraction by animateFloatAsState(
         targetValue = if (canShowTextField) 1F else 0F,
-        animationSpec = tween(durationMillis = textFieldAnimationDuration),
-        label = ""
+        animationSpec = tween(durationMillis = TextFieldAnimationDuration),
+        label = "textFieldFraction"
     )
+
+    val textFieldWidthFraction by animateFloatAsState(
+        targetValue = if (canShowTextField) 1F else 0F,
+        animationSpec = toolbarWidthSpec(expanded = canShowTextField),
+        label = "textFieldWidthFraction"
+    )
+
+    val collapseBounce = rememberCollapseBounce(canShowTextField)
 
     val animatedToolbarColor by animateColorAsState(
         targetValue = when {
@@ -1230,20 +1498,13 @@ private fun VerticalSingleToolbarInstance(
                         }
                     }
 
-                    val rotationAngle = remember { Animatable(0f) }
-                    LaunchedEffect(isSearchActive, isSelectionActive, isAddModeActive) {
-                        if (isSearchActive || isSelectionActive || isAddModeActive) {
-                            rotationAngle.animateTo(
-                                targetValue = 45f,
-                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
-                            )
-                        } else {
-                            rotationAngle.animateTo(
-                                targetValue = 0f,
-                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
-                            )
-                        }
-                    }
+                    val spool = rememberAddIconSpool(
+                        isActive = isSearchActive || isSelectionActive || isAddModeActive,
+                        pressed = isPressed,
+                        // The plus only turns into a cross when there is add-mode UI to reveal;
+                        // without it the press feedback is a scale dip alone.
+                        isRotatable = hasAddModeContent,
+                    )
 
                     FloatingActionButton(
                         onClick = {
@@ -1280,7 +1541,9 @@ private fun VerticalSingleToolbarInstance(
                             imageVector = Icons.Filled.Add,
                             contentDescription = if (isSearchActive || isSelectionActive) stringResource(R.string.cancel) else stringResource(R.string.add),
                             tint = if (docked) colorScheme.onPrimary else fabIconTint,
-                            modifier = Modifier.rotate(rotationAngle.value)
+                            modifier = Modifier
+                                .rotate(spool.rotationDegrees)
+                                .scale(spool.scale)
                         )
                     }
                 }
@@ -1338,21 +1601,31 @@ private fun VerticalSingleToolbarInstance(
                     if (docked && railColumnHeightPx > 0 && railBackdropAlpha > 0f) {
                         val bottom = size.height
                         val contentTop = contentWindowTopPx.coerceIn(0f, bottom)
-                        val columnTop =
-                            bottom - (railColumnHeightPx - railBottomInset.toPx())
-                        @Suppress("UNUSED_VARIABLE")
-                        val solidTop =
-                            (columnTop - 16.dp.toPx()).coerceIn(contentTop, bottom)
                         val opaque = animatedToolbarColor.copy(
                             alpha = animatedToolbarColor.alpha * railBackdropAlpha
                         )
 
-                        if (bottom <= contentTop) return@drawBehind
-
                         val railWidthPx = dockedWidth.toPx()
-
                         val topRadius = minOf(railWidthPx / 2f, size.width / 2f)
-                        val containerTop = 0f
+
+                        // Rounding the top costs `topRadius` of headroom, so that is the highest
+                        // the panel can start before the arc would run past the bottom edge.
+                        val highestTop = bottom - topRadius
+                        if (highestTop <= contentTop) return@drawBehind
+
+                        // Size the panel to the rail rather than the window, so the highest icon
+                        // sits in the *centre* of the rounded cap.
+                        //
+                        // The corner arc turns through `topRadius` on both axes, so the circle it
+                        // belongs to is centred at `(topRadius, containerTop + topRadius)`. Lining
+                        // the icon's centre up with that point is what seats it in the cap; using
+                        // the arc's own midpoint instead leaves the panel half a radius too low.
+                        // The icon measurements are in root coordinates, hence the translation back
+                        // into this draw scope via the rail box's own root offset.
+                        val iconHalfPx = with(density) { IconSizeExtraLarge.toPx() } / 2f
+                        val iconCentreY = iconColumnTopPx + iconHalfPx - railBoxTopPx
+                        val containerTop = (iconCentreY - topRadius)
+                            .coerceIn(contentTop, highestTop)
 
                         val container = Path().apply {
                             moveTo(0f, bottom)
@@ -1363,6 +1636,7 @@ private fun VerticalSingleToolbarInstance(
                                 x2 = topRadius,
                                 y2 = containerTop,
                             )
+                            // Straight from the end of the arc to the screen edge.
                             lineTo(size.width, containerTop)
                             lineTo(size.width, bottom)
                             close()
@@ -1502,6 +1776,7 @@ private fun VerticalSingleToolbarInstance(
                     colors = FloatingToolbarDefaults.standardFloatingToolbarColors(animatedToolbarColor),
                     contentPadding = FloatingToolbarDefaults.ContentPadding,
                     modifier = Modifier
+                        .graphicsLayer { scaleX = collapseBounce }
                         .height(toolbarHeight)
                         .padding(start = ToolBarHeight / 2)
                         .then(
@@ -1525,7 +1800,7 @@ private fun VerticalSingleToolbarInstance(
                             enabled = canShowTextField,
                             onValueChange = onSearchQueryChanged,
                             modifier = Modifier
-                                .width(maxTextFieldWidth.times(textFieldFraction))
+                                .width(maxTextFieldWidth * textFieldWidthFraction.coerceAtLeast(0f))
                                 .alpha(textFieldFraction * textFieldFraction)
                                 .focusRequester(focusRequester),
                             placeholder = { Text(stringResource(R.string.search)) },

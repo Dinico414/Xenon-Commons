@@ -212,14 +212,11 @@ fun ActivityScreen(
         val scope = rememberCoroutineScope()
         val canPin = hasDrawer && isWideScreen && allowDrawerPinning
 
-        // Keyed on `canPin` (not `rememberSaveable`) so the "apply the default presentation once"
-        // logic re-runs whenever the window crosses the pinning breakpoint — e.g. rotating
-        // portrait -> landscape must re-apply the pinned default instead of staying overlay.
         var didApplyDefaultPresentation by remember(canPin) { mutableStateOf(false) }
 
         val spannedSplit = hasDrawer && activeSpanned && drawerMode == null && allowDrawerPinning
         val lockDrawerOpen = hasDrawer && isHugeScreen && !activeSpanned && drawerMode == null &&
-            onNavigationIconToggleOverride == null
+            allowDrawerPinning && onNavigationIconToggleOverride == null
         val shouldPinInitially = when {
             drawerMode != null -> false
             spannedSplit -> true
@@ -227,8 +224,6 @@ fun ActivityScreen(
             else -> false
         }
 
-        // Snaps rather than animates: `allowDrawerPinning` changes because the *layout* changed
-        // (e.g. a Surface Duo span state), not because the user dismissed the drawer.
         LaunchedEffect(allowDrawerPinning) {
             if (!allowDrawerPinning && drawerState.isPinned) {
                 drawerState.clearPinnedImmediately()
@@ -509,8 +504,6 @@ private fun SharedScreenContent(
     val hasSliver = rightSliverContent != null
     val safeBottom = safeDrawing.calculateBottomPadding()
     val bottomBarClearance = LocalBottomBarClearance.current.value
-    val snackbarBottomPadding =
-        safeBottom + LargestPadding + bottomBarClearance
 
     val contentPadding = PaddingValues(
         start = paddingValuesFromAppBar.calculateStartPadding(layoutDirection),
@@ -549,7 +542,7 @@ private fun SharedScreenContent(
                             .padding(
                                 start = LargestPadding,
                                 end = LargestPadding,
-                                bottom = snackbarBottomPadding,
+                                bottom = bottomBarClearance,
                             )
                             .widthIn(max = SnackbarMaxWidth)
                             .fillMaxWidth(),

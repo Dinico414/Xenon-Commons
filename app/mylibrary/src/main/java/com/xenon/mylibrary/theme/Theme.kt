@@ -2,6 +2,8 @@ package com.xenon.mylibrary.theme
 
 import android.app.Activity
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme.Companion.expressive
@@ -13,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -142,6 +145,8 @@ fun XenonTheme(
     useBlackedOutDarkTheme: Boolean = false,
     isCoverMode: Boolean = false,
     dynamicColor: Boolean = true,
+    animateThemeChanges: Boolean = true,
+    themeTransition: ThemeTransitionSpec = DefaultThemeTransition,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -195,9 +200,42 @@ fun XenonTheme(
         }
     }
 
-    CompositionLocalProvider(LocalExtendedMaterialColorScheme provides extendedColorScheme) {
+    val animatedColorScheme = if (animateThemeChanges && themeTransition.animates) {
+        key(isCoverMode) {
+            animateColorScheme(baseColorScheme, themeTransition)
+        }
+    } else {
+        baseColorScheme
+    }
+
+    val animatedExtendedColorScheme = if (animateThemeChanges && themeTransition.animates) {
+        key(isCoverMode) {
+            val s = tween<Color>(
+                themeTransition.durationMillis,
+                easing = themeTransition.easing
+            )
+            extendedColorScheme.copy(
+                inverseError = animateColorAsState(
+                    extendedColorScheme.inverseError, s, label = "inverseError"
+                ).value,
+                inverseOnError = animateColorAsState(
+                    extendedColorScheme.inverseOnError, s, label = "inverseOnError"
+                ).value,
+                inverseErrorContainer = animateColorAsState(
+                    extendedColorScheme.inverseErrorContainer, s, label = "inverseErrorContainer"
+                ).value,
+                inverseOnErrorContainer = animateColorAsState(
+                    extendedColorScheme.inverseOnErrorContainer, s, label = "inverseOnErrorContainer"
+                ).value,
+            )
+        }
+    } else {
+        extendedColorScheme
+    }
+
+    CompositionLocalProvider(LocalExtendedMaterialColorScheme provides animatedExtendedColorScheme) {
         MaterialTheme(
-            colorScheme = baseColorScheme,
+            colorScheme = animatedColorScheme,
             typography = Typography,
             motionScheme = expressive(),
             content = content

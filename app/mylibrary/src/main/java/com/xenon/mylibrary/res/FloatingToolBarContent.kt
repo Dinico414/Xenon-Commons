@@ -20,9 +20,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -117,6 +119,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.max
@@ -202,67 +206,15 @@ private fun rememberCollapseBounce(expanded: Boolean): Float {
 
     return 1f + dip.value
 }
-
-/** How far the add icon counter-rotates while winding up, before it swings to the close cross. */
 private const val AddIconWindUpDegrees = -20f
-
-/** How far the add icon shrinks at the peak of its wind-up, before popping back to full size. */
 private const val AddIconWindUpScale = 0.78f
-
-/**
- * Span used when there is no reveal window to stretch the wind-up across, e.g. the rail toolbar or
- * the selection/add-mode paths. Kept short so the icon still reads as a flick.
- */
 private const val AddIconWindUpMillis = 110
-
-/**
- * Degrees the icon winds up *past the cross* on its way back out, before unwinding to the plus.
- * Added to the current 45°, so the icon coasts on to 65° rather than backtracking.
- *
- * This mirrors [AddIconWindUpDegrees]: the icon always winds up in the direction it is already
- * travelling, so opening kicks back to `-20°` and then swings forward to the cross, while closing
- * carries on to `45° + 20°` and then swings home. Same magnitude both ways keeps the two halves of
- * the toggle feeling like one gesture.
- */
 private const val AddIconUnwindWindUpDegrees = 20f
-
-/** How far the icon shrinks during that same wind-up. Matches the opening wind-up's dip. */
 private const val AddIconUnwindWindUpScale = 0.82f
-
-/** Span of the closing wind-up in ms, before the unwind springs home. */
 private const val AddIconUnwindWindUpMillis = 110
-
-/**
- * How early the search spool releases relative to the reveal delay. The wind-up finishes `50ms`
- * before the bar has finished expanding, so the cross lands just as the search field settles rather
- * than trailing behind it.
- */
 private const val AddIconSpoolLeadMillis = 50L
-
-/** The add icon's current rotation (degrees) and scale, produced by [rememberAddIconSpool]. */
 private data class AddIconSpool(val rotationDegrees: Float, val scale: Float)
 
-/**
- * Winds the add icon up as the toolbar switches modes, the way a spinning top lurches before it
- * settles into its spin.
- *
- * The spool is driven by [pressed] as well as [isActive], so touching the FAB starts the motion
- * immediately instead of waiting for the click to land on release. Going *into* add mode winds up on
- * touch; coming back *out* of it starts the unwind on touch. Reaching search is left on [isActive]
- * alone, because that is triggered from the search icon rather than the FAB.
- *
- * Opening spans the whole window that [delayMillis] describes and eases out, so the wind-up ramps
- * down exactly as the cross is released instead of finishing early and leaving the icon parked. When
- * [delayMillis] is zero — the rail toolbar, selection and add mode — there is no window to fill, so
- * it falls back to a short [AddIconWindUpMillis] flick.
- *
- * @param isActive whether the toolbar is in search, selection or add mode (icon shows a cross).
- * @param delayMillis how long after the tap the release is allowed to play; also the wind-up span.
- * @param pressed whether the FAB is currently held down, which starts the spool early.
- * @param isRotatable whether the icon actually ends up rotated. When the host has no content to
- *   reveal — a plain "open a new item" FAB — the icon never becomes a cross, so spinning it would
- *   promise a state change that never arrives. The press feedback degrades to a pure scale dip.
- */
 @Composable
 private fun rememberAddIconSpool(
     isActive: Boolean,
@@ -272,29 +224,26 @@ private fun rememberAddIconSpool(
 ): AddIconSpool {
     val rotation = remember { Animatable(0f) }
     val scale = remember { Animatable(1f) }
-    // Set while the cross is held down. The unwind is owed, but must not start until release —
-    // otherwise a press-and-hold would run all the way home under the user's finger.
     var unwindOwed by remember { mutableStateOf(false) }
 
     LaunchedEffect(pressed, isActive) {
-        // Pressing the FAB decides the direction: a held cross is on its way out, a held plus is on
-        // its way in. Without a press the only transition left is the search icon opening.
         when {
-            // Leaving add mode: wind up past the cross and hold there for as long as it is held.
-            // Relative to where the icon currently is, so it carries on to 65° rather than
-            // backtracking to 20°. This is a close, not an add, so it always rotates.
             pressed && isActive -> {
-                unwindOwed = true
+                unwindOwed = isRotatable
                 spoolTo(
                     rotation = rotation,
                     scale = scale,
-                    targetDegrees = rotation.value + AddIconUnwindWindUpDegrees,
+                    targetDegrees = if (isRotatable) {
+                        rotation.value + AddIconUnwindWindUpDegrees
+                    } else {
+                        rotation.value
+                    },
                     targetScale = AddIconUnwindWindUpScale,
                     spec = tween(durationMillis = AddIconUnwindWindUpMillis, easing = EaseOutCubic),
+                    isRotatable = isRotatable,
                 )
             }
 
-            // Released from a held cross: now the owed unwind plays out.
             unwindOwed -> {
                 unwindOwed = false
                 spoolTo(
@@ -306,10 +255,6 @@ private fun rememberAddIconSpool(
                 )
             }
 
-            // Entering add mode: wind up on touch and stay wound up until the click lands, then
-            // release into the cross. No window to fill here, so the short flick is used.
-            // This is the only branch [isRotatable] governs: a host without add-mode content fires
-            // its action straight off the plus and never shows a cross, so the icon must not spin.
             pressed && !isActive -> {
                 spoolTo(
                     rotation = rotation,
@@ -321,9 +266,6 @@ private fun rememberAddIconSpool(
                 )
             }
 
-            // Search opened from the search icon: wind up across the reveal window minus a short
-            // lead, easing out so it ramps down just before the cross is released. Search always
-            // produces a cross, so it rotates regardless of add-mode content.
             isActive -> {
                 val fullSpan = delayMillis.takeIf { it > 0L } ?: AddIconWindUpMillis.toLong()
                 val span = (fullSpan - AddIconSpoolLeadMillis).coerceAtLeast(0L)
@@ -360,16 +302,6 @@ private fun rememberAddIconSpool(
     return AddIconSpool(rotationDegrees = rotation.value, scale = scale.value)
 }
 
-/**
- * Launches one beat of the spool: the rotation (skipped when [isRotatable] is false) plus the scale
- * dip, both using [spec].
- *
- * Gating lives here rather than in each branch on purpose. The rotation leaked onto the plain "open a
- * new item" FAB because the press branch applied it unconditionally, and a single choke point is
- * harder to get wrong again.
- *
- * @param isRotatable false when the icon never turns into a cross, so it should only dip in scale.
- */
 private fun CoroutineScope.spoolTo(
     rotation: Animatable<Float, AnimationVector1D>,
     scale: Animatable<Float, AnimationVector1D>,
@@ -1433,16 +1365,50 @@ private fun VerticalSingleToolbarInstance(
 
     val fabDiameter = if (docked) DefaultFABSize else FloatingActionButtonDefaults.LargeIconSize
 
+    val railFabGapFraction by animateFloatAsState(
+        targetValue = if (isSearchActive || isFabEnabled) 1f else 0f,
+        animationSpec = tween(durationMillis = 300, easing = EaseOutCubic),
+        label = "railFabGapFraction",
+    )
+    val railFabSpacing: Dp = MediumSpacer * railFabGapFraction
+
     val fabContent: @Composable () -> Unit = {
         if (fabOverride != null) {
             fabOverride()
         } else {
+            val noAddAction = !isFabEnabled
+            val railSlideSpec = tween<Float>(durationMillis = 300, easing = EaseOutCubic)
+            val railSlideSpecSize = tween<IntSize>(durationMillis = 300, easing = EaseOutCubic)
+            val railSlideSpecOffset = tween<IntOffset>(durationMillis = 300, easing = EaseOutCubic)
+
             AnimatedVisibility(
                 visible = isSearchActive || isFabEnabled,
-                enter = slideInHorizontally { fullWidth -> -fullWidth / 2 } +
-                        fadeIn(animationSpec = tween(durationMillis = 200)),
-                exit = slideOutHorizontally { fullWidth -> -fullWidth / 2 } +
-                        fadeOut(animationSpec = tween(durationMillis = 200))
+                enter = if (noAddAction) {
+                    expandVertically(
+                        animationSpec = railSlideSpecSize,
+                        expandFrom = Alignment.Bottom,
+                        clip = false,
+                    ) + slideInVertically(
+                        animationSpec = railSlideSpecOffset,
+                        initialOffsetY = { it },
+                    ) + fadeIn(animationSpec = railSlideSpec)
+                } else {
+                    slideInHorizontally { fullWidth -> -fullWidth / 2 } +
+                            fadeIn(animationSpec = tween(durationMillis = 200))
+                },
+                exit = if (noAddAction) {
+                    shrinkVertically(
+                        animationSpec = railSlideSpecSize,
+                        shrinkTowards = Alignment.Bottom,
+                        clip = false,
+                    ) + slideOutVertically(
+                        animationSpec = railSlideSpecOffset,
+                        targetOffsetY = { it },
+                    ) + fadeOut(animationSpec = railSlideSpec)
+                } else {
+                    slideOutHorizontally { fullWidth -> -fullWidth / 2 } +
+                            fadeOut(animationSpec = tween(durationMillis = 200))
+                }
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     val fabShape = FloatingActionButtonDefaults.shape
@@ -1608,20 +1574,8 @@ private fun VerticalSingleToolbarInstance(
                         val railWidthPx = dockedWidth.toPx()
                         val topRadius = minOf(railWidthPx / 2f, size.width / 2f)
 
-                        // Rounding the top costs `topRadius` of headroom, so that is the highest
-                        // the panel can start before the arc would run past the bottom edge.
                         val highestTop = bottom - topRadius
                         if (highestTop <= contentTop) return@drawBehind
-
-                        // Size the panel to the rail rather than the window, so the highest icon
-                        // sits in the *centre* of the rounded cap.
-                        //
-                        // The corner arc turns through `topRadius` on both axes, so the circle it
-                        // belongs to is centred at `(topRadius, containerTop + topRadius)`. Lining
-                        // the icon's centre up with that point is what seats it in the cap; using
-                        // the arc's own midpoint instead leaves the panel half a radius too low.
-                        // The icon measurements are in root coordinates, hence the translation back
-                        // into this draw scope via the rail box's own root offset.
                         val iconHalfPx = with(density) { IconSizeExtraLarge.toPx() } / 2f
                         val iconCentreY = iconColumnTopPx + iconHalfPx - railBoxTopPx
                         val containerTop = (iconCentreY - topRadius)
@@ -1636,7 +1590,6 @@ private fun VerticalSingleToolbarInstance(
                                 x2 = topRadius,
                                 y2 = containerTop,
                             )
-                            // Straight from the end of the arc to the screen edge.
                             lineTo(size.width, containerTop)
                             lineTo(size.width, bottom)
                             close()
@@ -1649,7 +1602,7 @@ private fun VerticalSingleToolbarInstance(
             val verticalContent = @Composable {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(MediumSpacer)
+                    verticalArrangement = Arrangement.spacedBy(railFabSpacing)
                 ) {
                     Crossfade(
                         targetState = Triple(isSelectionActive, isAddModeActive, isTextEditorActive),

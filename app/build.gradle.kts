@@ -7,14 +7,14 @@ plugins {
 
 configure<ApplicationExtension> {
     namespace = "com.xenon.commons"
-    compileSdk = 37
+    compileSdk = 38
     // Compose 1.13 (via the BOM) requires compiling against 37.1+.
     compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "com.xenon.commons"
         minSdk = 29
-        targetSdk = 37
+        targetSdk = 38
         versionCode = 1
         versionName = "1.0"
 

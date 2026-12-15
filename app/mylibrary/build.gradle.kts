@@ -7,11 +7,11 @@ plugins {
 }
 
 group = "com.xenon.commons"
-version = "4.0-rc3"
+version = "4.0-rc4"
 
 configure<LibraryExtension> {
     namespace = "com.xenon.mylibrary"
-    compileSdk = 38
+    compileSdk = 37
     compileSdkMinor = 2
 
     defaultConfig {
@@ -48,9 +48,7 @@ dependencies {
     implementation(libs.reorderable)
     implementation(libs.androidx.material3.window.size.class1.android)
     implementation(libs.androidx.material3.adaptive)
-    implementation(libs.androidx.compose.material3)
-    val composeBom = platform("androidx.compose:compose-bom:2025.05.01")
-    implementation(composeBom)
+    implementation(platform(libs.androidx.compose.bom))
     implementation(libs.haze)
     implementation(libs.haze.blur)
     implementation(libs.androidx.animation.graphics)
@@ -60,22 +58,16 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.ui)
     implementation(libs.androidx.appcompat)
     implementation(libs.mathparser.org.mxparser)
-    implementation(libs.ui.graphics)
-    implementation(libs.ui.tooling.preview)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
-    implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
     testImplementation(libs.junit)
-    androidTestImplementation(composeBom)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.ui.test.junit4)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)

@@ -7,11 +7,11 @@ plugins {
 }
 
 group = "com.xenon.commons"
-version = "4.0.0-rc2"
+version = "4.0-rc3"
 
 configure<LibraryExtension> {
     namespace = "com.xenon.mylibrary"
-    compileSdk = 37
+    compileSdk = 38
     compileSdkMinor = 2
 
     defaultConfig {

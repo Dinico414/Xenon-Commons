@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -39,10 +38,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
-import com.xenon.mylibrary.values.BiggerCornerRadius
 import com.xenon.mylibrary.values.ExtraLargePadding
 import com.xenon.mylibrary.values.LargerPadding
-import com.xenon.mylibrary.values.LargestPadding
 
 @Suppress("unused")
 @Composable
@@ -162,27 +159,32 @@ fun SettingsSwitchTileContext(
     onCheckedChange: ((Boolean) -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     icon: (@Composable () -> Unit)? = null,
-    backgroundColor: Color = MaterialTheme.colorScheme.secondaryContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface,
-    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    backgroundColor: Color = Color.Unspecified,
+    contentColor: Color = Color.Unspecified,
+    subtitleColor: Color = Color.Unspecified,
     mainContextFont: FontFamily? = null,
     subContextFont: FontFamily? = null,
-    shape: Shape = RoundedCornerShape(BiggerCornerRadius),
-    horizontalPadding: Dp = LargestPadding,
-    verticalPadding: Dp = ExtraLargePadding,
-    switchColors: SwitchColors = SwitchDefaults.colors(),
+    shape: Shape? = null,
+    horizontalPadding: Dp? = null,
+    verticalPadding: Dp? = null,
+    switchColors: SwitchColors? = null,
     iconSpacing: Dp = ExtraLargePadding,
     tileSpacing: Dp = LargerPadding,
     enableRipple: Boolean = true,
     showContext: Boolean = true,
     contextContent: @Composable () -> Unit,
 ) {
+    val defaults = LocalSettingsDefaults.current.resolved()
+    val resolvedShape = shape ?: tileShape()
+    val resolvedBackgroundColor =
+        if (backgroundColor == Color.Unspecified) defaults.tileBackgroundColor else backgroundColor
     val interactionSource = remember { MutableInteractionSource() }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(backgroundColor)
+            .clip(resolvedShape)
+            .background(resolvedBackgroundColor)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(

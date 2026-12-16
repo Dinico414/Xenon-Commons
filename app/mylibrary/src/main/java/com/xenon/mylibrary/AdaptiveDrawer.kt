@@ -72,6 +72,17 @@ val DrawerDockedBreakpoint: Dp = 600.dp
  */
 val DrawerAlwaysPinnedBreakpoint: Dp = 1000.dp
 
+/**
+ * landscape + wide  (>= 600.dp)  -> rail. Width is the abundant axis, height is scarce.
+ * landscape + narrow            -> bottom bar. This is "a phone in landscape".
+ * portrait, any width           -> bottom bar.
+ */
+fun shouldUseVerticalToolbar(
+    isLandscapeWindow: Boolean,
+    windowWidth: Dp,
+    isRailAllowed: Boolean = true,
+): Boolean = isRailAllowed && isLandscapeWindow && windowWidth >= DrawerDockedBreakpoint
+
 val LocalPinnedDrawerInset = compositionLocalOf { 0.dp }
 
 val LocalPinnedDrawerFraction = compositionLocalOf { 0f }
@@ -136,27 +147,9 @@ class AdaptiveDrawerState internal constructor(
     var isSuspendedForSheet: Boolean by mutableStateOf(false)
         internal set
 
-    /**
-     * Still configured as a pinned drawer, even while it is slid away for a sheet.
-     *
-     * Use this for anything that must not change when a sheet opens - the docked surface
-     * colour, the split-navigation hinge spacer, the FAB side. For "is the drawer actually
-     * occupying its column right now", use [occupiesStartEdge] or [isPinned]; those go false
-     * while suspended, which is exactly what a layout that re-flows around the sheet wants.
-     */
     val isPinnedIgnoringSuspension: Boolean
         get() = currentMode == DrawerMode.Pinned && pinAnchor.value >= HalfOpenFraction
 
-    /**
-     * True while the drawer is really sitting in its column and therefore owns the window's
-     * start edge.
-     *
-     * False in both of the cases where the edge is free again: the drawer is an overlay, or it
-     * is a pinned drawer that [suspendForSheet] has slid off-screen. Content hosted to the right
-     * of the drawer (an editor sheet, for instance) uses this to decide whether to suppress its
-     * own start window inset - testing [isPinnedIgnoringSuspension] there keeps the inset
-     * suppressed after the drawer has gone, leaving the content under the system bar.
-     */
     val occupiesStartEdge: Boolean
         get() = isPinnedIgnoringSuspension && !isSuspendedForSheet
 
@@ -249,14 +242,6 @@ class AdaptiveDrawerState internal constructor(
         styleAnchor.snapTo(1f)
     }
 
-    /**
-     * Instantly drops a pinned drawer, for use when the *layout* changes rather than when the user
-     * dismisses it.
-     *
-     * Must not animate: an orientation change or window resize re-lays-out the whole screen, so a
-     * spring transition would visibly lag behind the new layout. The layout only ever states the
-     * end state here.
-     */
     internal suspend fun clearPinnedImmediately() {
         if (isLockedPinned || isSuspendedForSheet) return
         currentMode = DrawerMode.Overlay
@@ -265,17 +250,6 @@ class AdaptiveDrawerState internal constructor(
         styleAnchor.snapTo(0f)
     }
 
-    /**
-     * Runtime guard for the *current* window: a pinned drawer is only valid while the window is
-     * genuinely wide enough to show it beside the content.
-     *
-     * This must be re-evaluated on every width / orientation change. A configuration change
-     * recreates the composition, and [AdaptiveDrawerStateSaver] restores `currentMode` from
-     * `rememberSaveable` — so without this guard a drawer pinned in landscape would be restored as
-     * pinned in portrait, where it can never be a legitimate presentation.
-     *
-     * Snaps rather than animates — see [clearPinnedImmediately].
-     */
     internal suspend fun enforceCanPin(canPin: Boolean) {
         if (canPin) return
         if (currentMode != DrawerMode.Pinned) return
@@ -317,7 +291,7 @@ class AdaptiveDrawerState internal constructor(
 
 private val AdaptiveDrawerStateSaver = Saver<AdaptiveDrawerState, Pair<Boolean, String>>(
     save = { Pair(it.isOpen, it.currentMode.name) },
-) { (isOpen, modeName) ->
+) { [isOpen, modeName] ->
     val mode = runCatching { DrawerMode.valueOf(modeName) }.getOrDefault(DrawerMode.Overlay)
     AdaptiveDrawerState(initialMode = mode, initiallyOpen = isOpen)
 }
@@ -361,9 +335,6 @@ fun AdaptiveDrawerLayout(
         val effectiveMode = mode ?: state.currentMode
         val drawerStateLocked = state.isLockedPinned
 
-        // Re-checked whenever the measured width changes (rotation, window resize, fold/unfold).
-        // Spanned layouts are exempt: their two panels are pinned by design regardless of the
-        // single-panel breakpoint.
         LaunchedEffect(totalWidth, activeSpanned) {
             if (!activeSpanned && !isDrawerPinnableWidth(totalWidth)) {
                 state.enforceCanPin(false)
@@ -412,9 +383,6 @@ fun AdaptiveDrawerLayout(
         val hazeState = remember { HazeState() }
         val blurActive = drawerHazeEnabled && blurBehindOverlay && scrimAlpha > 0f
 
-        // The style block reads snapshot state through rememberUpdatedState, so the scrim opacity
-        // updates each frame without recomposing. A Style built inline would compare by identity
-        // and be re-installed on every node on each composition.
         val currentScrimAlpha = rememberUpdatedState(scrimAlpha.coerceIn(0f, 1f))
         val ultraThinMaterial = HazeMaterials.ultraThin()
         val scrimBlurStyle = remember(ultraThinMaterial) {

@@ -186,8 +186,13 @@ fun ActivityScreen(
         val isLandscapeWindow =
             configurationForOrientation.orientation == Configuration.ORIENTATION_LANDSCAPE
         val railAllowed = !deviceConfig.isSurfaceDuo
-        val effectiveUseVerticalToolbar = railAllowed && (useVerticalToolbar
-            ?: (isLandscapeWindow && maxWidth >= DrawerDockedBreakpoint))
+
+        val effectiveUseVerticalToolbar = useVerticalToolbar
+            ?: shouldUseVerticalToolbar(
+                isLandscapeWindow = isLandscapeWindow,
+                windowWidth = maxWidth,
+                isRailAllowed = railAllowed,
+            )
         val hostedBottomBar: (@Composable () -> Unit)? = when {
             activeSpanned && spannedToolbar != null -> spannedToolbar
             toolbar == null -> bottomBar

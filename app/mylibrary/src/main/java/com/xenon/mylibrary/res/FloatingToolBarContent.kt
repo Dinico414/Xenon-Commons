@@ -863,7 +863,7 @@ private fun SingleToolbarInstance(
     )
 
     val bottomBarClearance = LocalBottomBarClearance.current
-    val clearance = rememberBarClearance(if (toolbarVisibleState) 1f else 0f)
+    val clearance = rememberBarReserve()
     SideEffect {
         bottomBarClearance.set(clearance)
     }
@@ -1139,20 +1139,21 @@ fun VerticalFloatingToolbarContent(
     )
 }
 
-/**
- * - bar / search field present -> `max(imeBottom, safeDrawingBottom) + ToolBarHeight + MediumPadding + 16.dp`
- * - nothing at the bottom    -> `safeDrawingBottom + 16.dp`
- */
 @Composable
-private fun rememberBarClearance(progress: Float): Dp {
+private fun rememberBarReserve(): Dp {
     val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     val safeDrawingBottom =
         WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
+    return max(imeBottom, safeDrawingBottom) + ToolBarHeight + MediumPadding + LargestPadding
+}
 
+
+@Composable
+private fun rememberBarClearance(progress: Float): Dp {
+    val safeDrawingBottom =
+        WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
     val idle = safeDrawingBottom + LargestPadding
-    val full = max(imeBottom, safeDrawingBottom) + ToolBarHeight + MediumPadding + LargestPadding
-
-    return lerp(idle, full, progress.coerceIn(0f, 1f))
+    return lerp(idle, rememberBarReserve(), progress.coerceIn(0f, 1f))
 }
 
 @SuppressLint("ConfigurationScreenWidthHeight", "UseOfNonLambdaOffsetOverload")

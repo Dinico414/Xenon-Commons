@@ -3,7 +3,10 @@ package com.xenon.mylibrary.theme
 import android.content.res.Configuration
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
@@ -13,26 +16,44 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.google.accompanist.systemuicontroller.rememberSystemUiController
+import com.xenon.mylibrary.values.HugerSpacing
 
 enum class LayoutType {
     COVER, SMALL, COMPACT, MEDIUM, EXPANDED
 }
 
-val AppBarExpandableMinHeight = 460.dp
+// =============================================================================
+// App bar expandability
+// =============================================================================
+
+const val AppBarExpandedHeightFraction = 0.3f
+
+val AppBarCollapsedHeight = HugerSpacing
+
+val AppBarMinExpandedReveal = 124.dp
+
+@Composable
+fun rememberVerticalSystemInsets(): Dp {
+    val insets = WindowInsets.safeDrawing.asPaddingValues()
+    return insets.calculateTopPadding() + insets.calculateBottomPadding()
+}
 
 fun isAppBarExpandable(
-    layoutType: LayoutType,
-    isLandscape: Boolean,
-    isCompactDevice: Boolean,
-    appHeight: Dp,
-    minExpandedHeight: Dp = AppBarExpandableMinHeight,
-): Boolean = when (layoutType) {
-    LayoutType.COVER -> false
-    LayoutType.SMALL -> false
-    LayoutType.COMPACT -> !isLandscape && !isCompactDevice && appHeight >= minExpandedHeight
-    LayoutType.MEDIUM -> true
-    LayoutType.EXPANDED -> true
+    windowHeightDp: Dp,
+    verticalInsetsDp: Dp = 0.dp,
+): Boolean {
+    val available = (windowHeightDp - verticalInsetsDp).coerceAtLeast(0.dp)
+    val expanded = available * AppBarExpandedHeightFraction
+    return (expanded - AppBarCollapsedHeight) >= AppBarMinExpandedReveal
 }
+
+@Composable
+fun rememberIsAppBarExpandable(
+    windowHeightDp: Dp = LocalConfiguration.current.screenHeightDp.dp,
+): Boolean = isAppBarExpandable(
+    windowHeightDp = windowHeightDp,
+    verticalInsetsDp = rememberVerticalSystemInsets(),
+)
 
 @Suppress("unused")
 @Composable

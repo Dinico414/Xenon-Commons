@@ -206,6 +206,8 @@ private fun rememberCollapseBounce(expanded: Boolean): Float {
 
     return 1f + dip.value
 }
+private const val AddIconPlusDegrees = 0f
+private const val AddIconCrossDegrees = 45f
 private const val AddIconWindUpDegrees = -20f
 private const val AddIconWindUpScale = 0.78f
 private const val AddIconWindUpMillis = 110
@@ -217,81 +219,101 @@ private data class AddIconSpool(val rotationDegrees: Float, val scale: Float)
 
 @Composable
 private fun rememberAddIconSpool(
-    isActive: Boolean,
+    isSearchActive: Boolean,
+    isSelectionActive: Boolean,
+    isAddModeActive: Boolean,
+    hasAddModeContent: Boolean,
+    isFabEnabled: Boolean,
     delayMillis: Long = 0L,
     pressed: Boolean = false,
-    isRotatable: Boolean = true,
 ): AddIconSpool {
-    val rotation = remember { Animatable(0f) }
+    val isCross = isSearchActive || isSelectionActive || (isAddModeActive && hasAddModeContent)
+
+    val rotation = remember {
+        Animatable(if (isCross) AddIconCrossDegrees else AddIconPlusDegrees)
+    }
     val scale = remember { Animatable(1f) }
-    var unwindOwed by remember { mutableStateOf(false) }
+    var wasCross by remember { mutableStateOf<Boolean?>(null) }
+    var wasPressed by remember { mutableStateOf(pressed) }
+    var wasSearchActive by remember { mutableStateOf(isSearchActive) }
+    var wasAddModeActive by remember { mutableStateOf(isAddModeActive) }
 
-    LaunchedEffect(pressed, isActive) {
+    LaunchedEffect(pressed, isSearchActive, isSelectionActive, isAddModeActive, isCross) {
+        val previousCross = wasCross
+        val releasedFromPress = wasPressed && !pressed
+        val spoolUp = when {
+            isSearchActive || wasSearchActive -> isFabEnabled
+            isAddModeActive || wasAddModeActive -> hasAddModeContent
+            else -> true
+        }
+        wasCross = isCross
+        wasPressed = pressed
+        wasSearchActive = isSearchActive
+        wasAddModeActive = isAddModeActive
+        
+        if (previousCross == null) return@LaunchedEffect
+
+        val restDegrees = if (isCross) AddIconCrossDegrees else AddIconPlusDegrees
+        if (!spoolUp) {
+            if (isCross) rotation.snapTo(restDegrees)
+            scale.animateTo(
+                targetValue = if (pressed) AddIconWindUpScale else 1f,
+                animationSpec = tween(durationMillis = AddIconWindUpMillis, easing = EaseOutCubic),
+            )
+            return@LaunchedEffect
+        }
+
+        val enteredCross = isCross && !previousCross
+        val rotateNow = isCross || previousCross
+        val pressTurns = rotateNow || (hasAddModeContent && !isSearchActive && !isSelectionActive)
+
         when {
-            pressed && isActive -> {
-                unwindOwed = isRotatable
+            pressed -> {
                 spoolTo(
                     rotation = rotation,
                     scale = scale,
-                    targetDegrees = if (isRotatable) {
-                        rotation.value + AddIconUnwindWindUpDegrees
+                    targetDegrees = rotation.value + if (isCross) {
+                        AddIconUnwindWindUpDegrees
                     } else {
-                        rotation.value
+                        AddIconWindUpDegrees
                     },
-                    targetScale = AddIconUnwindWindUpScale,
-                    spec = tween(durationMillis = AddIconUnwindWindUpMillis, easing = EaseOutCubic),
-                    isRotatable = isRotatable,
+                    targetScale = if (isCross) AddIconUnwindWindUpScale else AddIconWindUpScale,
+                    spec = tween(
+                        durationMillis = if (isCross) AddIconUnwindWindUpMillis else AddIconWindUpMillis,
+                        easing = EaseOutCubic,
+                    ),
+                    isRotatable = pressTurns,
                 )
             }
-
-            unwindOwed -> {
-                unwindOwed = false
+            enteredCross -> {
+                val windUpMillis = when {
+                    releasedFromPress -> 0L
+                    delayMillis > 0L -> (delayMillis - AddIconSpoolLeadMillis).coerceAtLeast(0L)
+                    else -> AddIconWindUpMillis.toLong()
+                }
+                if (windUpMillis > 0L) {
+                    spoolTo(
+                        rotation = rotation,
+                        scale = scale,
+                        targetDegrees = AddIconPlusDegrees + AddIconWindUpDegrees,
+                        targetScale = AddIconWindUpScale,
+                        spec = tween(durationMillis = windUpMillis.toInt(), easing = EaseOutCubic),
+                    )
+                    delay(windUpMillis.milliseconds)
+                }
                 spoolTo(
                     rotation = rotation,
                     scale = scale,
-                    targetDegrees = 0f,
+                    targetDegrees = AddIconCrossDegrees,
                     targetScale = 1f,
                     spec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
                 )
             }
-
-            pressed && !isActive -> {
-                spoolTo(
-                    rotation = rotation,
-                    scale = scale,
-                    targetDegrees = AddIconWindUpDegrees,
-                    targetScale = AddIconWindUpScale,
-                    spec = tween(durationMillis = AddIconWindUpMillis, easing = EaseOutCubic),
-                    isRotatable = isRotatable,
-                )
-            }
-
-            isActive -> {
-                val fullSpan = delayMillis.takeIf { it > 0L } ?: AddIconWindUpMillis.toLong()
-                val span = (fullSpan - AddIconSpoolLeadMillis).coerceAtLeast(0L)
-                val spec = tween<Float>(durationMillis = span.toInt(), easing = EaseOutCubic)
-                spoolTo(
-                    rotation = rotation,
-                    scale = scale,
-                    targetDegrees = AddIconWindUpDegrees,
-                    targetScale = AddIconWindUpScale,
-                    spec = spec,
-                )
-                delay(span.milliseconds)
-                spoolTo(
-                    rotation = rotation,
-                    scale = scale,
-                    targetDegrees = 45f,
-                    targetScale = 1f,
-                    spec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-                )
-            }
-
             else -> {
                 spoolTo(
                     rotation = rotation,
                     scale = scale,
-                    targetDegrees = 0f,
+                    targetDegrees = restDegrees,
                     targetScale = 1f,
                     spec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
                 )
@@ -490,11 +512,6 @@ fun FloatingToolbarContent(
         if (useRail && sawSheet) cachedFabOverride else fabOverride
 
     val horizontalOwnsContent = !useRail && contentOverride != null
-
-    // True when there is add-mode UI for the plus to reveal. Hosts that use the FAB purely as an
-    // "open a new item" button leave this null, so the icon never becomes a cross and must not
-    // pretend otherwise by rotating on press. Only the add-mode wind-up consults this; search and
-    // close always produce a cross and so always rotate.
     val hasAddModeContent = addModeContentOverride != null
 
     val contentSpansBothPanels =
@@ -622,9 +639,6 @@ fun FloatingToolbarContent(
             showSearchBarInBottomBar = drawBottomSearch,
             railOwnsFab = true,
             contentTopInset = contentTopInset,
-            // The rail wraps the override in `railAddModeContent` above, so test that rather than
-            // the raw argument: a host with no add-mode UI must get the scale-only press feedback
-            // here too, exactly like the horizontal bar.
             hasAddModeContent = railAddModeContent != null,
         )
     } else if (useRailForBottomSlot) {
@@ -720,7 +734,7 @@ private fun SingleToolbarInstance(
     hasAddModeContent: Boolean = true,
 ) {
     val isSelectionActive = selectedNoteIds.isNotEmpty()
-    val isTextEditorActive = contentOverride != null
+    val isSheetModeActive = contentOverride != null
 
     var showActionIconsExceptSearch by rememberSaveable { mutableStateOf(true) }
     var canShowTextField by rememberSaveable { mutableStateOf(false) }
@@ -791,7 +805,7 @@ private fun SingleToolbarInstance(
                 previousIndex = currentState.firstVisibleItemIndex
 
                 Triple(scrollingUp, currentState.isScrollInProgress, isAtBottom)
-            }.collect { (scrollingUp, isScrolling, isAtBottom) ->
+            }.collect { [scrollingUp, isScrolling, isAtBottom] ->
                 if (isScrolling) {
                     toolbarVisibleState = scrollingUp
                 }
@@ -892,7 +906,7 @@ private fun SingleToolbarInstance(
     ) {
         val animatedToolbarColor by animateColorAsState(
             targetValue = when {
-                isTextEditorActive -> defaultColor
+                isSheetModeActive -> defaultColor
                 isSelectionActive -> isSelectedColor
                 isAddModeActive -> isAddModeColor
                 else -> defaultColor
@@ -967,12 +981,13 @@ private fun SingleToolbarInstance(
                             }
 
                             val spool = rememberAddIconSpool(
-                                isActive = isSearchActive || isSelectionActive || isAddModeActive,
+                                isSearchActive = isSearchActive,
+                                isSelectionActive = isSelectionActive,
+                                isAddModeActive = isAddModeActive,
+                                hasAddModeContent = hasAddModeContent,
+                                isFabEnabled = isFabEnabled,
                                 delayMillis = if (isSearchActive) 700L else 0L,
                                 pressed = isPressed,
-                                // The plus only turns into a cross when there is add-mode UI to
-                                // reveal; without it the press feedback is a scale dip alone.
-                                isRotatable = hasAddModeContent,
                             )
 
                             FloatingActionButton(
@@ -1020,11 +1035,11 @@ private fun SingleToolbarInstance(
                 .padding(start = floatingBtnWidth)
         ) {
             Crossfade(
-                targetState = Triple(isSelectionActive, isAddModeActive, isTextEditorActive),
+                targetState = Triple(isSelectionActive, isAddModeActive, isSheetModeActive),
                 label = "toolbar-content-crossfade"
-            ) { (selectionActive, addModeActive, textEditorActive) ->
+            ) { [selectionActive, addModeActive, sheetModeActive] ->
                 when {
-                    textEditorActive -> {
+                    sheetModeActive -> {
                         contentOverride?.invoke(this)
                     }
                     selectionActive -> {
@@ -1105,8 +1120,6 @@ fun VerticalFloatingToolbarContent(
     docked: Boolean = false,
     dockedWidth: Dp = 80.dp,
 ) {
-    // Same rule as the horizontal bar: with no add-mode UI the plus never becomes a cross, so the
-    // press feedback stays a scale dip instead of promising a rotation that never lands.
     val hasAddModeContent = addModeContentOverride != null
 
     VerticalSingleToolbarInstance(
@@ -1191,7 +1204,7 @@ private fun VerticalSingleToolbarInstance(
     hasAddModeContent: Boolean = true,
 ) {
     val isSelectionActive = selectedNoteIds.isNotEmpty()
-    val isTextEditorActive = contentOverride != null
+    val isSheetModeActive = contentOverride != null
 
     var showActionIconsExceptSearch by rememberSaveable { mutableStateOf(true) }
     var canShowTextField by rememberSaveable { mutableStateOf(false) }
@@ -1263,7 +1276,7 @@ private fun VerticalSingleToolbarInstance(
                 previousIndex = currentState.firstVisibleItemIndex
 
                 Triple(scrollingUp, currentState.isScrollInProgress, isAtBottom)
-            }.collect { (scrollingUp, isScrolling, isAtBottom) ->
+            }.collect { [scrollingUp, isScrolling, isAtBottom] ->
                 if (isScrolling) {
                     toolbarVisibleState = scrollingUp
                 }
@@ -1355,7 +1368,7 @@ private fun VerticalSingleToolbarInstance(
 
     val animatedToolbarColor by animateColorAsState(
         targetValue = when {
-            isTextEditorActive -> defaultColor
+            isSheetModeActive -> defaultColor
             isSelectionActive -> isSelectedColor
             isAddModeActive -> isAddModeColor
             else -> defaultColor
@@ -1466,11 +1479,13 @@ private fun VerticalSingleToolbarInstance(
                     }
 
                     val spool = rememberAddIconSpool(
-                        isActive = isSearchActive || isSelectionActive || isAddModeActive,
+                        isSearchActive = isSearchActive,
+                        isSelectionActive = isSelectionActive,
+                        isAddModeActive = isAddModeActive,
+                        hasAddModeContent = hasAddModeContent,
+                        isFabEnabled = isFabEnabled,
+                        delayMillis = if (isSearchActive) 700L else 0L,
                         pressed = isPressed,
-                        // The plus only turns into a cross when there is add-mode UI to reveal;
-                        // without it the press feedback is a scale dip alone.
-                        isRotatable = hasAddModeContent,
                     )
 
                     FloatingActionButton(
@@ -1606,15 +1621,15 @@ private fun VerticalSingleToolbarInstance(
                     verticalArrangement = Arrangement.spacedBy(railFabSpacing)
                 ) {
                     Crossfade(
-                        targetState = Triple(isSelectionActive, isAddModeActive, isTextEditorActive),
+                        targetState = Triple(isSelectionActive, isAddModeActive, isSheetModeActive),
                         label = "vertical-toolbar-crossfade"
-                    ) { (selectionActive, addModeActive, textEditorActive) ->
+                    ) { [selectionActive, addModeActive, sheetModeActive] ->
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(MediumSpacer)
                     ) {
                         when {
-                            textEditorActive -> {
+                            sheetModeActive -> {
                                 contentOverride?.invoke(this)
                             }
                             selectionActive -> {

@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "com.xenon.commons"
-version = "4.1"
+version = "4.2"
 
 configure<LibraryExtension> {
     namespace = "com.xenon.mylibrary"

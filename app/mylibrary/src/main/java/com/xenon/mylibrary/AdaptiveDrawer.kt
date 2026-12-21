@@ -34,15 +34,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import com.xenon.mylibrary.res.XenonBorder
+import com.xenon.mylibrary.res.xenonBorder
 import com.xenon.mylibrary.theme.LocalDeviceConfig
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import dev.chrisbanes.haze.hazeSource
@@ -316,8 +320,10 @@ fun AdaptiveDrawerLayout(
     isSpannedMode: Boolean? = null,
     spannedHingeGap: Dp? = null,
     scrimColor: Color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f),
+    hazeEnabled: Boolean = true,
+    hazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin() },
     blurBehindOverlay: Boolean = true,
-    drawerHazeEnabled: Boolean = true,
+    border: XenonBorder = XenonBorder.Disabled,
     bottomBar: (@Composable () -> Unit)? = null,
     drawerContent: @Composable (mode: DrawerMode) -> Unit,
     content: @Composable () -> Unit,
@@ -381,12 +387,12 @@ fun AdaptiveDrawerLayout(
         val scrimAlpha = if (effectivePin > 0f) 0f else easedReveal
 
         val hazeState = remember { HazeState() }
-        val blurActive = drawerHazeEnabled && blurBehindOverlay && scrimAlpha > 0f
+        val blurActive = hazeEnabled && blurBehindOverlay && scrimAlpha > 0f
 
         val currentScrimAlpha = rememberUpdatedState(scrimAlpha.coerceIn(0f, 1f))
-        val ultraThinMaterial = HazeMaterials.ultraThin()
-        val scrimBlurStyle = remember(ultraThinMaterial) {
-            ultraThinMaterial.then {
+        val resolvedHazeMaterial = hazeMaterial()
+        val scrimBlurStyle = remember(resolvedHazeMaterial) {
+            resolvedHazeMaterial.then {
                 alpha(currentScrimAlpha.value)
             }
         }
@@ -467,6 +473,7 @@ fun AdaptiveDrawerLayout(
                     .width(activeDrawerWidth)
                     .fillMaxHeight()
                     .offset { IntOffset(drawerOffset.roundToInt(), 0) }
+                    .xenonBorder(border = border, shape = RectangleShape)
                     .then(
                         if (effectivePin > 0f) Modifier
                         else Modifier.drawerDragHandle(state, drawerWidthPx, scope)

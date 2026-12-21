@@ -94,11 +94,12 @@ fun TopContentBar(
     modifier: Modifier = Modifier,
     outsidePadding: PaddingValues = PaddingValues(horizontal = LargestPadding, vertical = NoSpacing),
     hazeState: HazeState? = null,
-    blurEnabled: Boolean = true,
+    hazeEnabled: Boolean = true,
     containerColor: Color = colorScheme.surfaceContainer,
-    elevation: Dp = if (blurEnabled) NoElevation else LargeMediumElevation,
+    elevation: Dp = if (hazeEnabled) NoElevation else LargeMediumElevation,
     shape: Shape = CircleShape,
-    hazeStyle: HazeBlurStyle? = null,
+    hazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin() },
+    border: XenonBorder = XenonBorder.Disabled,
     contentColor: Color = colorScheme.onSurface,
     onNavigationClick: (() -> Unit)? = null,
     navigationProgress: Float = 1f,
@@ -141,7 +142,8 @@ fun TopContentBar(
     menuSubContextFont: FontFamily? = null,
     menuAnchorPos: Offset? = null,
     menuContainerColor: Color = colorScheme.surfaceContainer,
-    menuHazeStyle: HazeBlurStyle? = null,
+    menuHazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin(menuContainerColor) },
+    menuBorder: XenonBorder = XenonBorder.Disabled,
     dropdownContent: (@Composable (expanded: Boolean, onDismiss: () -> Unit, anchor: Offset) -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
     onBarSizeChanged: ((IntSize) -> Unit)? = null,
@@ -184,13 +186,14 @@ fun TopContentBar(
                 .clip(shape)
                 .background(containerColor)
                 .then(
-                    if (blurEnabled && hazeState != null) {
+                    if (hazeEnabled && hazeState != null) {
                         Modifier.hazeBlur(
                             input = HazeInput.Sources(hazeState),
-                            style = hazeStyle ?: HazeMaterials.ultraThin(),
+                            style = hazeMaterial(),
                         )
                     } else Modifier
                 )
+                .xenonBorder(border = border, shape = shape)
                 .pointerInput(Unit) {
                     detectDragGestures(
                         onDragStart = {},
@@ -373,7 +376,7 @@ fun TopContentBar(
                             expanded = isExpanded,
                             onDismissRequest = onDismissDropdown,
                             items = menuItems,
-                            hazeState = if (blurEnabled) hazeState else null,
+                            hazeState = if (hazeEnabled) hazeState else null,
                             anchorPos = effectiveAnchor,
                             offsetY = menuOffsetY,
                             offsetX = menuOffsetX,
@@ -385,7 +388,8 @@ fun TopContentBar(
                             maxLines = menuMaxLines,
                             mainContextFont = menuMainContextFont,
                             containerColor = menuContainerColor,
-                            hazeStyle = menuHazeStyle,
+                            hazeMaterial = menuHazeMaterial,
+                            border = menuBorder,
                         )
                     }
                 }

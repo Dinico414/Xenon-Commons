@@ -204,7 +204,7 @@ private fun TopContentBarDarkPreview() {
         TopContentBar(
             modifier = Modifier.padding(top = LargestPadding),
             title = "Archive",
-            blurEnabled = false,
+            hazeEnabled = false,
             menuItems = previewMenuItems,
         )
     }

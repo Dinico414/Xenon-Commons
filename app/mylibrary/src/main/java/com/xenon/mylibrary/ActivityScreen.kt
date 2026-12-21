@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import com.xenon.mylibrary.res.ToolbarSlot
+import com.xenon.mylibrary.res.XenonBorder
 import com.xenon.mylibrary.theme.QuicksandTitleVariable
 import com.xenon.mylibrary.theme.coverValue
 import com.xenon.mylibrary.values.ExtraBigCornerRadius
@@ -68,6 +69,8 @@ import com.xenon.mylibrary.values.NoCornerRadius
 import com.xenon.mylibrary.values.NoSpacing
 import com.xenon.mylibrary.values.SmallButtonSize
 import com.xenon.mylibrary.values.SmallPadding
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.ui.util.lerp as floatLerp
@@ -141,7 +144,9 @@ fun ActivityScreen(
     spannedToolbar: (@Composable () -> Unit)? = null,
     useVerticalToolbar: Boolean? = null,
     railWidth: Dp = 72.dp,
-    drawerHazeEnabled: Boolean = true,
+    hazeEnabled: Boolean = true,
+    hazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin() },
+    drawerBorder: XenonBorder = XenonBorder.Disabled,
     content: @Composable (PaddingValues) -> Unit,
     dialogs: @Composable () -> Unit = {},
 ) {
@@ -479,7 +484,9 @@ fun ActivityScreen(
                     bottomBar = hostedBottomBar,
                     overlayContent = overlayContent,
                     isOverlayDisabled = isOverlayDisabled || sheetOpen,
-                    drawerHazeEnabled = drawerHazeEnabled,
+                    hazeEnabled = hazeEnabled,
+                    hazeMaterial = hazeMaterial,
+                    border = drawerBorder,
                     drawerContent = drawerContent,
                     content = { screenFor(contentIsWide, drawerState.pinFraction) },
                 )

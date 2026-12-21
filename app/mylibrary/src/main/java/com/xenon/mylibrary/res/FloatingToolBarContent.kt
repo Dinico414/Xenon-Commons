@@ -145,6 +145,7 @@ import com.xenon.mylibrary.values.SmallestSpacing
 import com.xenon.mylibrary.values.ToolBarHeight
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import kotlinx.coroutines.CoroutineScope
@@ -344,6 +345,9 @@ fun SpannedModeFAB(
     hazeState: HazeState,
     onClick: () -> Unit,
     isSheetOpen: Boolean = false,
+    hazeEnabled: Boolean = true,
+    hazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin(colorScheme.primary) },
+    border: XenonBorder = XenonBorder.Disabled,
 ) {
     Box(
         modifier = modifier.size(ToolBarHeight),
@@ -363,7 +367,6 @@ fun SpannedModeFAB(
             colorScheme.onPrimary
         }
 
-        val hazeThinColor = colorScheme.primary
         val smallElevationPx = with(density) { SmallerElevation.toPx() }
         val baseShadowAlpha = 0.7f
         val interactiveShadowAlpha = 0.9f
@@ -422,10 +425,15 @@ fun SpannedModeFAB(
                 .size(fabSize)
                 .clip(fabShape)
                 .then(if (!isSheetOpen) Modifier.background(colorScheme.primary) else Modifier)
-                .hazeBlur(
-                    input = HazeInput.Sources(hazeState),
-                    style = HazeMaterials.ultraThin(hazeThinColor),
+                .then(
+                    if (hazeEnabled) {
+                        Modifier.hazeBlur(
+                            input = HazeInput.Sources(hazeState),
+                            style = hazeMaterial(),
+                        )
+                    } else Modifier
                 )
+                .xenonBorder(border = border, shape = fabShape)
         ) {
             Icon(
                 imageVector = Icons.Rounded.SwapHoriz,
@@ -473,6 +481,12 @@ fun FloatingToolbarContent(
     fabOnLeftInSpannedMode: Boolean = true,
     spannedModeHingeGap: Dp = NoSpacer,
     spannedModeFab: @Composable ((onClick: () -> Unit) -> Unit)? = null,
+    // Haze + border parameters
+    hazeEnabled: Boolean = true,
+    hazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin() },
+    border: XenonBorder = XenonBorder.Disabled,
+    fabHazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin(colorScheme.primary) },
+    fabBorder: XenonBorder = XenonBorder.Disabled,
 ) {
     if (railOnly) return
 
@@ -554,13 +568,19 @@ fun FloatingToolbarContent(
                         defaultColor = defaultColor,
                         isSelectedColor = isSelectedColor,
                         isAddModeColor = isAddModeColor,
-                        contentStartInset = NoPadding
+                        contentStartInset = NoPadding,
+                        hazeEnabled = hazeEnabled,
+                        fabHazeMaterial = fabHazeMaterial,
+                        fabBorder = fabBorder,
                     )
                 } else {
                     spannedModeFab?.invoke { }
                         ?: SpannedModeFAB(
                             hazeState = hazeState,
-                            onClick = { }
+                            onClick = { },
+                            hazeEnabled = hazeEnabled,
+                            hazeMaterial = fabHazeMaterial,
+                            border = fabBorder,
                         )
                 }
             }
@@ -594,13 +614,19 @@ fun FloatingToolbarContent(
                         defaultColor = defaultColor,
                         isSelectedColor = isSelectedColor,
                         isAddModeColor = isAddModeColor,
-                        contentStartInset = NoPadding
+                        contentStartInset = NoPadding,
+                        hazeEnabled = hazeEnabled,
+                        fabHazeMaterial = fabHazeMaterial,
+                        fabBorder = fabBorder,
                     )
                 } else {
                     spannedModeFab?.invoke { }
                         ?: SpannedModeFAB(
                             hazeState = hazeState,
-                            onClick = { }
+                            onClick = { },
+                            hazeEnabled = hazeEnabled,
+                            hazeMaterial = fabHazeMaterial,
+                            border = fabBorder,
                         )
                 }
             }
@@ -640,6 +666,11 @@ fun FloatingToolbarContent(
             railOwnsFab = true,
             contentTopInset = contentTopInset,
             hasAddModeContent = railAddModeContent != null,
+            hazeEnabled = hazeEnabled,
+            hazeMaterial = hazeMaterial,
+            border = border,
+            fabHazeMaterial = fabHazeMaterial,
+            fabBorder = fabBorder,
         )
     } else if (useRailForBottomSlot) {
         VerticalSingleToolbarInstance(
@@ -671,6 +702,11 @@ fun FloatingToolbarContent(
             showRail = false,
             isSheetActive = horizontalOwnsContent,
             hasAddModeContent = hasAddModeContent,
+            hazeEnabled = hazeEnabled,
+            hazeMaterial = hazeMaterial,
+            border = border,
+            fabHazeMaterial = fabHazeMaterial,
+            fabBorder = fabBorder,
         )
     } else {
         SingleToolbarInstance(
@@ -699,6 +735,9 @@ fun FloatingToolbarContent(
             anchoredToRailHost = useRail,
             sheetOpen = contentOverride != null,
             hasAddModeContent = hasAddModeContent,
+            hazeEnabled = hazeEnabled,
+            fabHazeMaterial = fabHazeMaterial,
+            fabBorder = fabBorder,
         )
     }
 }
@@ -732,6 +771,9 @@ private fun SingleToolbarInstance(
     anchoredToRailHost: Boolean = false,
     sheetOpen: Boolean = false,
     hasAddModeContent: Boolean = true,
+    hazeEnabled: Boolean = true,
+    fabHazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin(colorScheme.primary) },
+    fabBorder: XenonBorder = XenonBorder.Disabled,
 ) {
     val isSelectionActive = selectedNoteIds.isNotEmpty()
     val isSheetModeActive = contentOverride != null
@@ -947,7 +989,6 @@ private fun SingleToolbarInstance(
                             } else {
                                 colorScheme.onPrimary
                             }
-                            val hazeThinColor = colorScheme.primary
                             val smallElevationPx = with(density) { SmallerElevation.toPx() }
                             val baseShadowAlpha = 0.7f
                             val interactiveShadowAlpha = 0.9f
@@ -1009,10 +1050,15 @@ private fun SingleToolbarInstance(
                                 modifier = Modifier
                                     .clip(FloatingActionButtonDefaults.shape)
                                     .background(colorScheme.primary)
-                                    .hazeBlur(
-                                        input = HazeInput.Sources(hazeState),
-                                        style = HazeMaterials.ultraThin(hazeThinColor),
+                                    .then(
+                                        if (hazeEnabled) {
+                                            Modifier.hazeBlur(
+                                                input = HazeInput.Sources(hazeState),
+                                                style = fabHazeMaterial(),
+                                            )
+                                        } else Modifier
                                     )
+                                    .xenonBorder(border = fabBorder, shape = fabShape)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Add,
@@ -1119,6 +1165,10 @@ fun VerticalFloatingToolbarContent(
     isAddModeColor: Color = colorScheme.secondaryContainer,
     docked: Boolean = false,
     dockedWidth: Dp = 80.dp,
+    hazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin() },
+    border: XenonBorder = XenonBorder.Disabled,
+    fabHazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin(colorScheme.primary) },
+    fabBorder: XenonBorder = XenonBorder.Disabled,
 ) {
     val hasAddModeContent = addModeContentOverride != null
 
@@ -1149,6 +1199,10 @@ fun VerticalFloatingToolbarContent(
         showSearchBarInBottomBar = true,
         railOwnsFab = false,
         hasAddModeContent = hasAddModeContent,
+        hazeMaterial = hazeMaterial,
+        border = border,
+        fabHazeMaterial = fabHazeMaterial,
+        fabBorder = fabBorder,
     )
 }
 
@@ -1202,6 +1256,11 @@ private fun VerticalSingleToolbarInstance(
     isSheetActive: Boolean = false,
     contentTopInset: Dp = NoPadding,
     hasAddModeContent: Boolean = true,
+    hazeEnabled: Boolean = true,
+    hazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin() },
+    border: XenonBorder = XenonBorder.Disabled,
+    fabHazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin(colorScheme.primary) },
+    fabBorder: XenonBorder = XenonBorder.Disabled,
 ) {
     val isSelectionActive = selectedNoteIds.isNotEmpty()
     val isSheetModeActive = contentOverride != null
@@ -1435,7 +1494,6 @@ private fun VerticalSingleToolbarInstance(
                     } else {
                         colorScheme.onPrimary
                     }
-                    val hazeThinColor = colorScheme.primary
                     val shadowScale = if (docked) 0.45f else 1f
                     val smallElevationPx = with(density) { (SmallerElevation * shadowScale).toPx() }
                     val baseShadowAlpha = 0.7f
@@ -1509,15 +1567,16 @@ private fun VerticalSingleToolbarInstance(
                             .clip(FloatingActionButtonDefaults.shape)
                             .background(colorScheme.primary)
                             .then(
-                                if (docked) {
+                                if (docked || !hazeEnabled) {
                                     Modifier
                                 } else {
                                     Modifier.hazeBlur(
                                         input = HazeInput.Sources(hazeState),
-                                        style = HazeMaterials.ultraThin(hazeThinColor),
+                                        style = fabHazeMaterial(),
                                     )
                                 }
                             )
+                            .xenonBorder(border = fabBorder, shape = fabShape)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Add,
@@ -1706,10 +1765,19 @@ private fun VerticalSingleToolbarInstance(
                     expanded = true,
                     colors = FloatingToolbarDefaults.standardFloatingToolbarColors(animatedToolbarColor),
                     contentPadding = FloatingToolbarDefaults.ContentPadding,
-                    modifier = Modifier.hazeBlur(
-                        input = HazeInput.Sources(hazeState),
-                        style = HazeMaterials.ultraThin(),
-                    )
+                    modifier = Modifier
+                        .then(
+                            if (hazeEnabled) {
+                                Modifier.hazeBlur(
+                                    input = HazeInput.Sources(hazeState),
+                                    style = hazeMaterial(),
+                                )
+                            } else Modifier
+                        )
+                        .xenonBorder(
+                            border = border,
+                            shape = FloatingToolbarDefaults.ContainerShape,
+                        )
                 ) {
                     verticalContent()
                 }
@@ -1749,14 +1817,18 @@ private fun VerticalSingleToolbarInstance(
                         .height(toolbarHeight)
                         .padding(start = ToolBarHeight / 2)
                         .then(
-                            if (docked) {
+                            if (docked || !hazeEnabled) {
                                 Modifier
                             } else {
                                 Modifier.hazeBlur(
                                     input = HazeInput.Sources(hazeState),
-                                    style = HazeMaterials.ultraThin(),
+                                    style = hazeMaterial(),
                                 )
                             }
+                        )
+                        .xenonBorder(
+                            border = border,
+                            shape = FloatingToolbarDefaults.ContainerShape,
                         )
                 ) {
                     AnimatedVisibility(

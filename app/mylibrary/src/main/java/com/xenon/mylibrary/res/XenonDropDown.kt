@@ -97,6 +97,7 @@ fun XenonDropDown(
     onDismissRequest: () -> Unit,
     items: List<MenuItem>,
     hazeState: HazeState?,
+    hazeEnabled: Boolean = true,
     offsetY: Dp = NoSpacing,
     offsetX: Dp = NoSpacing,
     anchorPos: Offset? = null,
@@ -108,7 +109,8 @@ fun XenonDropDown(
     maxLines: Int = 1,
     mainContextFont: FontFamily = QuicksandTitleVariable,
     containerColor: Color = colorScheme.surfaceContainer,
-    hazeStyle: HazeBlurStyle? = null,
+    hazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin() },
+    border: XenonBorder = XenonBorder.Disabled,
 ) {
     val expandedState = remember { MutableTransitionState(false) }
     expandedState.targetState = expanded
@@ -207,13 +209,14 @@ fun XenonDropDown(
                     .clip(RoundedCornerShape(radius))
                     .background(containerColor)
                     .then(
-                        if (hazeState != null) {
+                        if (hazeEnabled && hazeState != null) {
                             Modifier.hazeBlur(
                                 input = HazeInput.Sources(hazeState),
-                                style = hazeStyle ?: HazeMaterials.ultraThin(),
+                                style = hazeMaterial(),
                             )
                         } else Modifier
                     )
+                    .xenonBorder(border = border, shape = RoundedCornerShape(radius))
                     .padding(SmallPadding),
                 verticalArrangement = Arrangement.spacedBy(SmallSpacing)
             ) {

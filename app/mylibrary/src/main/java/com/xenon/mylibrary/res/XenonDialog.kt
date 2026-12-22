@@ -213,6 +213,7 @@ fun XenonDialog(
     shape: Shape = RoundedCornerShape(BigCornerRadius),
     containerColor: Color = MaterialTheme.colorScheme.surface,
     tonalElevation: Dp = MediumSmallElevation,
+    border: XenonBorder = XenonBorder.Hairline,
 
     dialogPadding: PaddingValues = PaddingValues(ExtraLargerPadding / 2),
     dialogTitleRowPadding: PaddingValues = PaddingValues(
@@ -269,7 +270,8 @@ fun XenonDialog(
             modifier = modifier
                 .fillMaxWidth()
                 .wrapContentHeight()
-                .heightIn(max = maxDialogHeight),
+                .heightIn(max = maxDialogHeight)
+                .xenonBorder(border, shape),
             shape = shape,
             color = containerColor,
             tonalElevation = tonalElevation

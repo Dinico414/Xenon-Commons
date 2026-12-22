@@ -25,6 +25,8 @@ data class XenonBorder(
 
     companion object {
         val Disabled: XenonBorder = XenonBorder()
+
+        val Hairline: XenonBorder = XenonBorder(enabled = true, alpha = 0.15f)
     }
 }
 

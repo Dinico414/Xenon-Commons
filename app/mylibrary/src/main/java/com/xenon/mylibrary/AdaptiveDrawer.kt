@@ -323,7 +323,7 @@ fun AdaptiveDrawerLayout(
     hazeEnabled: Boolean = true,
     hazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin() },
     blurBehindOverlay: Boolean = true,
-    border: XenonBorder = XenonBorder.Disabled,
+    border: XenonBorder = if (hazeEnabled) XenonBorder.Hairline else XenonBorder.Disabled,
     bottomBar: (@Composable () -> Unit)? = null,
     drawerContent: @Composable (mode: DrawerMode) -> Unit,
     content: @Composable () -> Unit,

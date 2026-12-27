@@ -110,7 +110,7 @@ fun XenonDropDown(
     mainContextFont: FontFamily = QuicksandTitleVariable,
     containerColor: Color = colorScheme.surfaceContainer,
     hazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin() },
-    border: XenonBorder = XenonBorder.Disabled,
+    border: XenonBorder = if (hazeEnabled) XenonBorder.Hairline else XenonBorder.Disabled,
 ) {
     val expandedState = remember { MutableTransitionState(false) }
     expandedState.targetState = expanded

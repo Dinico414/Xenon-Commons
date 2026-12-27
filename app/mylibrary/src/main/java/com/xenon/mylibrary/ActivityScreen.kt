@@ -146,7 +146,7 @@ fun ActivityScreen(
     railWidth: Dp = 72.dp,
     hazeEnabled: Boolean = true,
     hazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin() },
-    drawerBorder: XenonBorder = XenonBorder.Disabled,
+    drawerBorder: XenonBorder = if (hazeEnabled) XenonBorder.Hairline else XenonBorder.Disabled,
     content: @Composable (PaddingValues) -> Unit,
     dialogs: @Composable () -> Unit = {},
 ) {

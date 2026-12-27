@@ -347,7 +347,7 @@ fun SpannedModeFAB(
     isSheetOpen: Boolean = false,
     hazeEnabled: Boolean = true,
     hazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin(colorScheme.primary) },
-    border: XenonBorder = XenonBorder.Disabled,
+    border: XenonBorder = if (hazeEnabled) XenonBorder.Hairline else XenonBorder.Disabled,
 ) {
     Box(
         modifier = modifier.size(ToolBarHeight),
@@ -484,9 +484,9 @@ fun FloatingToolbarContent(
     // Haze + border parameters
     hazeEnabled: Boolean = true,
     hazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin() },
-    border: XenonBorder = XenonBorder.Disabled,
+    border: XenonBorder = if (hazeEnabled) XenonBorder.Hairline else XenonBorder.Disabled,
     fabHazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin(colorScheme.primary) },
-    fabBorder: XenonBorder = XenonBorder.Disabled,
+    fabBorder: XenonBorder = if (hazeEnabled) XenonBorder.Hairline else XenonBorder.Disabled,
 ) {
     if (railOnly) return
 
@@ -773,7 +773,7 @@ private fun SingleToolbarInstance(
     hasAddModeContent: Boolean = true,
     hazeEnabled: Boolean = true,
     fabHazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin(colorScheme.primary) },
-    fabBorder: XenonBorder = XenonBorder.Disabled,
+    fabBorder: XenonBorder = if (hazeEnabled) XenonBorder.Hairline else XenonBorder.Disabled,
 ) {
     val isSelectionActive = selectedNoteIds.isNotEmpty()
     val isSheetModeActive = contentOverride != null
@@ -1165,10 +1165,11 @@ fun VerticalFloatingToolbarContent(
     isAddModeColor: Color = colorScheme.secondaryContainer,
     docked: Boolean = false,
     dockedWidth: Dp = 80.dp,
+    hazeEnabled: Boolean = true,
     hazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin() },
-    border: XenonBorder = XenonBorder.Disabled,
+    border: XenonBorder = if (hazeEnabled) XenonBorder.Hairline else XenonBorder.Disabled,
     fabHazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin(colorScheme.primary) },
-    fabBorder: XenonBorder = XenonBorder.Disabled,
+    fabBorder: XenonBorder = if (hazeEnabled) XenonBorder.Hairline else XenonBorder.Disabled,
 ) {
     val hasAddModeContent = addModeContentOverride != null
 
@@ -1199,6 +1200,7 @@ fun VerticalFloatingToolbarContent(
         showSearchBarInBottomBar = true,
         railOwnsFab = false,
         hasAddModeContent = hasAddModeContent,
+        hazeEnabled = hazeEnabled,
         hazeMaterial = hazeMaterial,
         border = border,
         fabHazeMaterial = fabHazeMaterial,
@@ -1258,9 +1260,9 @@ private fun VerticalSingleToolbarInstance(
     hasAddModeContent: Boolean = true,
     hazeEnabled: Boolean = true,
     hazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin() },
-    border: XenonBorder = XenonBorder.Disabled,
+    border: XenonBorder = if (hazeEnabled) XenonBorder.Hairline else XenonBorder.Disabled,
     fabHazeMaterial: @Composable () -> HazeBlurStyle = { HazeMaterials.ultraThin(colorScheme.primary) },
-    fabBorder: XenonBorder = XenonBorder.Disabled,
+    fabBorder: XenonBorder = if (hazeEnabled) XenonBorder.Hairline else XenonBorder.Disabled,
 ) {
     val isSelectionActive = selectedNoteIds.isNotEmpty()
     val isSheetModeActive = contentOverride != null

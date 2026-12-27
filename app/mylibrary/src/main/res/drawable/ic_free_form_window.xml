@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Square border: same weight as ic_bubble's ring (stroke 2, outer 3..21, inner 5..19).
+         Centreline corner radius = 1 (half the stroke) so the inner radius is 0 (sharp)
+         and the outer radius == border thickness. Open at the bottom-left for the arrow tail. -->
+    <path
+        android:pathData="M10.5,20H19A1,1 0 0 0 20,19V5A1,1 0 0 0 19,4H5A1,1 0 0 0 4,5V13.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
+    <!-- Arrow: identical path to the one in ic_bubble -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M3.7,20.3q-0.27-0.28-0.27-0.7T3.7,18.9L11.6,11H9q-0.42,0-0.71-0.29Q8,10.43 8,10Q8,9.57 8.29,9.29Q8.58,9 9,9h5q0.43,0 0.71,0.29T15,10v5q0,0.42-0.29,0.71T14,16t-0.71-0.29T13,15V12.4L5.1,20.3q-0.28,0.27-0.7,0.27T3.7,20.3Z"/>
+</vector>
